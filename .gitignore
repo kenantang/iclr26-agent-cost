@@ -1,0 +1,18 @@
+# TeX build products
+reports/build/
+reports/rendered/
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Large reproducible PDF cache
+pdfs/
+
+# Local caches
+.DS_Store
+__pycache__/
+.pytest_cache/

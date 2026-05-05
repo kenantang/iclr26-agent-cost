@@ -1,0 +1,2682 @@
+Published as a conference paper at ICLR 2026
+
+
+
+
+C AN L ANGUAGE M ODELS D ISCOVER S CALING L AWS ?
+    Haowei Lin1,3∗ Haotian Ye2∗ Wenzheng Feng3 Quzhe Huang3 Yujun Li3
+    Hubert Lim1 Zhengrui Li1 Xiangyu Wang1 Jianzhu Ma4 Yitao Liang1 James Zou2
+    1
+      Peking University 2 Stanford University 3 Wizard Quant 4
+                                                               Tsinghua University
+
+
+                         Website              õ HuggingFace                § Github
+
+
+                                                A BSTRACT
+
+            Discovering scaling laws for predicting model performance at scale is a funda-
+            mental and open-ended challenge, mostly reliant on slow, case specific human ex-
+            perimentation. To investigate the potential for LLMs to automate this process, we
+            collect over 5,000 experiments from existing literature and curate eight diverse
+            scaling law discovery tasks. While existing agents struggle to produce accurate
+            law formulas, this paper introduces SLDAgent, an evolution-based agent that co-
+            optimize the scaling law model and the parameters, enabling it to autonomously
+            explore complex relationships between variables. For the first time, we demon-
+            strates that SLDAgent can automatically discover laws that exhibit consistently
+            more accurate extrapolation than their established, human-derived counterparts
+            across all tasks. Through comprehensive analysis, we elucidate why these discov-
+            ered laws are superior and verify their practical utility in both pretraining and fine-
+            tuning applications. This work establishes a new paradigm for agentic scientific
+            discovery, showing that AI systems can understand their own scaling behavior, and
+            can contribute novel and practical knowledge back to the research community.
+
+
+1       I NTRODUCTION
+Scaling laws are fundamental to the development of foundation models, including Large Language
+Models (LLMs) (Achiam et al., 2023; Bi et al., 2024), Vision-Language Models (VLMs) (Achiam
+et al., 2023), and far beyond. A core objective is to predict performance for models training at large
+scales, based on experiments at smaller scales (Kaplan et al., 2020). This predictive capability is
+crucial for determining optimal model configurations (Hoffmann et al., 2022), selecting the best
+pre-trained models for fine-tuning (Lin et al., 2024), and identifying ideal hyperparameters such
+as batch size and learning rate (Li et al., 2025). The scope of modern scaling laws has expanded
+significantly beyond the classical Chinchilla Law (Hoffmann et al., 2022), which expresses pre-
+training loss L as a function of model size N and dataset size D using a power-law relationship
+(L = θ0 + θ1 /N θ2 + θ3 /Dθ4 ). More diverse and emerging scenarios, including scaling behaviors
+for supervised fine-tuning (Lin et al., 2024; Zeng et al., 2025), Mixture-of-Experts (MoE) mod-
+els (Krajewski et al., 2024), vocabulary size (Tao et al., 2024), domain mixture (Ye et al., 2024), and
+inference parallelism (Chen et al., 2025a), have emerged rapidly with the development of LLMs.
+One of the fundamental challenges in scaling law discovery (SLD) lies in the combination of sym-
+bolism and open-endedness. A symbolic and mathematical law formula is required due to the uni-
+versality and generalizability, yet the underlying formulation space is infinite and a priori knowledge
+of the problem is necessary. Consequently, most scaling law discoveries in new scenarios are manual
+and case-specific, where human experts propose mathematical models to characterize the relation-
+ship between scaling variables within the system based on intuition and experience. However, this
+human-centric approach is often inefficient, labor-intensive, and sub-optimal, requiring numerous
+cycles of hypothesis generation and experimentation. Furthermore, it is constrained by humans’
+understanding and capacities in analyzing complex relationships that involve multiple variables.
+Recent progress in LLMs has enabled a variety of practical agentic workflows (Yang et al., 2025;
+Soni et al., 2025; Zhang et al., 2025). Building on this, the notion of an “AI scientist” has emerged:
+    ∗
+        Equal contribution. Correspondence: linhaowei@pku.edu.cn, haotianye@stanford.edu.
+
+
+                                                      1
+Published as a conference paper at ICLR 2026
+
+
+
+
+                                1.0
+                                                                                                                                                                                                                    Gemini-2.5-Flash                          GPT-5
+                                                                                                                                                                                                                    Gemini-3-Pro                              Claude-Sonnet-4.5
+                                0.8       0.748                                                                                                                                                                     Human                                     Claude-Haiku-4.5
+
+
+
+
+  Avg. R 2 (higher is better)
+                                                     0.695                                                                                                                                                          o4-mini                                   SLDAgent
+                                                                  0.657         0.636
+                                                                                             0.590
+                                0.6                                                                       0.550
+                                                                                                                       0.519        0.517         0.506        0.501
+                                                                                                                                                                            0.472        0.471
+                                                                                                                                                                                                       0.419
+                                0.4                                                                                                                                                                                 0.382
+                                                                                                                                                                                                                                 0.349
+                                                                                                                                                                                                                                              0.317
+
+
+                                0.2                                                                                                                                                                                                                         0.184        0.168
+
+                                                                                                                                                                                                                                                                                      0.077
+
+                                0.0
+                                         -5)           )         ini)
+                                                                                  )           )         -5)          .5)           n             h)          -5)          4.5
+                                                                                                                                                                              )          -5)             .5)             )
+                                                                                                                                                                                                                                   ini)        -5)           -5)            -5)           h)
+                                       PT          T-5                       Pro          4.5       PT           u-4           ma            las         PT                          PT           u-4                Pro                     PT          PT            PT              las
+                                                GP            -m         -3-          et-                                  Hu            5-F                          et-                                        -3-         o4
+                                                                                                                                                                                                                                -m
+                                                                                                                                                                                                                                                                                   5-F
+                                  nt
+                                     (G      e(           (o4         (G            nn           (G          aik                     -2.
+                                                                                                                                                      (G           nn           nt
+                                                                                                                                                                                   (G          aik          I (G          X(           ds
+                                                                                                                                                                                                                                          (G
+                                                                                                                                                                                                                                                   er
+                                                                                                                                                                                                                                                      (G            (G
+                                                                                                                                                                                                                                                                               -2.
+                                ge        os           nt          nt             So          eX          -H                                       de           So          ge              -H                                                                us
+                                                                                                                                                                                                                                                                 -2
+           A                            Go        A ge        A ge         t ( C-       C  od       n t (C                    n t (G          n Co         ( C-         - A            e (C
+                                                                                                                                                                                                   n i - CL          o de        H an          Aid        i n           L I (G
+        LD                                       D          D            n                        ge                       ge          Op
+                                                                                                                                           e
+                                                                                                                                                      od
+                                                                                                                                                         e            E             od          mi                C           en                       rm             C
+  S                                          SL          SL           ge                       DA                       DA                                        SW           eC           Ge                             Op                       Te            ni-
+                                                                   DA                      SL                       SL                            eC          ni-          ud                                                                                  mi
+                                                               SL                                                                              ud          Mi         Cla                                                                                 Ge
+                                                                                                                                          Cla
+
+
+
+
+Figure 1: Overview of the scaling law discovery performance on SLDBench of various AI agents, our proposed
+SLDAgent, and human baselines. Performance is measured by the average prediction score (R2 ) across all
+tasks, where higher values indicate a better fit on unseen test sets. Our SLDAgent (hatched bars) consistently
+enhances the performance of its underlying LLMs, achieving top ranks and outperforming all other baseline
+agents and human experts. Breakdown of scores on individual tasks can be found in Sec. 4.
+
+
+
+systems that generate hypotheses, run analyses, and iterate with minimal human input (e.g., dis-
+covering new drugs, developing machine learning models, drafting papers) (Chan et al., 2024b; Lu
+et al., 2024; Swanson et al., 2024). Yet these systems struggle with open-ended problem formulation,
+principled experiment design, and robust long-horizon execution (Xie et al., 2025). Scaling law dis-
+covery is precisely such an open-ended scientific discovery task, and as we empirically demonstrate
+below, existing agentic systems fall short in designing scaling laws that are superior to human-
+derived counterparts. This motivates us to ask a pivotal question: can LLM-based agents discover
+the scaling laws that govern their own behavior more efficiently and accurately than humans?
+To rigorously answer the question, we curate SLDBench, a comprehensive scaling law discovery
+testbed constructed from over 5,000 LLM training experiments from existing scaling law discovery
+literature. SLDBench contains eight distinct tasks, where each task requires identifying a symbolic
+expression that maps input variables to a target prediction, such that its extrapolation accuracy on an
+unseen, scaling test set is accurate. The experimental results are given, without needing to formulate
+the target variables or execute the experiments. Unlike conventional benchmarks with binary success
+criteria, SLDBench emphasizes open-endedness: the objective is clear, continuous, and computed
+directly from extrapolation data (e.g., R2 ) without any learned reward model, but the ground-truth
+solution remains unknown to human experts, and a minor gain could result in substantial benefits
+in practical model developments. Because existing laws are designed based on iterative human
+research, they set a high standard that agentic systems lag behind on difficult SLD tasks. However,
+these same human-derived laws can also give poor predictions under challenging scenarios.
+To fully uncover the capabilities of LLMs, inspired by the human research process and recent studies
+on evolution-based agents (Gao et al., 2025b), we design an LLM-based agent named SLDAgent.
+Intuitively, SLDAgent keeps pushing the boundary of its solution evolutionarily by co-optimizing
+two functions based on previously proposed solutions: (1) a generator that proposes a law expres-
+sion and (2) an optimizer that fits the coefficients on seen data efficiently and robustly. This co-
+optimization process will be iterated for certain steps and the optimal proposal will be returned.
+Our comprehensive evaluation reveals that SLDAgent achieves SOTA performance across all SLD-
+Bench tasks, consistently outperforming human experts and existing agent baselines, and can boost
+the capacities of all LLMs it is paired with. This superiority stems from the agent’s ability to evolve
+and optimize the law formulations. As case studies, its discovered laws introduce more conceptu-
+ally sound principles, such as unifying data sources under a single scaling exponent, and ensuring
+principled asymptotic behavior to be accurate. The practical utility of these laws is demonstrated in
+two critical applications: enabling direct, analytical optimization of pre-training hyperparameters to
+a near-optimal state, and successfully identifying the best fine-tuning checkpoints.
+
+
+                                                                                                                                                         2
+Published as a conference paper at ICLR 2026
+
+
+
+
+In summary, this work establishes a new paradigm for agentic scientific discovery, demonstrating
+for the first time that an AI agent can automate the discovery of scaling laws superior to human-
+derived counterparts. We introduce SLDAgent, a novel evolution-based agent that achieves state-
+of-the-art, superhuman performance, alongside SLDBench, the first comprehensive benchmark for
+this task. Through rigorous analysis, we show that the laws discovered by SLDAgent are not just
+more accurate but fundamentally more principled, and we validate their practical utility in various
+applications. We have open-sourced our entire framework, providing a tangible path toward AI
+systems that can autonomously understand and accelerate their own development.
+
+2    SLDB ENCH
+General formulation. Scaling law discovery (SLD) requires the prediction of a scaling law, in-
+cluding its mathematical formula and instantiated parameters, based on a give set of observed trails.
+Specifically, the input of the problem is a dataset
+                                         D = {(xi , ji , yi )}m
+                                                              i=1 ,
+
+where each of the m data contains:
+                                                    (1)        (n)
+     (1) a vector of n feature variables xi = (xi , . . . , xi ) that vary across trials (e.g., parameter
+         count, batch size, training token length);
+     (2) a vector (usually 1-dimension) of target yi to be predicted (e.g., loss, perplexity, accuracy),
+         this is the value of interest that the proposed scaling law should output;
+     (3) a control index ji ∈ C identifying the experimental setting (e.g., a particular model). All
+         settings are required to fit the same scaling law model, but the parameters for different
+         settings can be different.
+
+The output of SLD should be: (1) a symbolic expression fθ : x 7→ ŷ, mapping input features x
+to a target prediction ŷ using parameters θ, and (2) a group of parameters {θj }j∈C that are fitted
+specifically for each control setting. The objective of SLD is that for any setting j ∈ C, the proposed
+law parameterized by θj can predict the target y = fθj (x) accurately in unseen, extrapolated x.
+
+Example. Consider classical pre-training scaling laws, where x = (N, D) denotes model size
+and dataset size, and the target y is the training loss L. Different control settings correspond to
+different corpora (e.g., books, code, news) or architectures (e.g., decoder-only, encoder–decoder,
+RNN). Human experts have proposed the formula Lθ = θ0 + θ1 /N θ2 + θ3 /Dθ4 , where N, D is
+the input features, and θ = {θ0 , θ1 , θ2 , θ3 , θ4 } are coefficients that can be fitted using standard
+optimization methods (e.g., BFGS (Fletcher, 2000), SGD (Amari, 1993)) for each j.
+
+Datasets. Following the above paradigm, we cu- Table 1: Tasks of SLDBench and the number of
+rate concrete scaling law tasks from comprehensive (un)seen datapoints. L: loss; N : #parameters; D:
+surveys and literature such as Sengupta et al. (2025) dataset size; r: domain proportions; E: #experts;
+and filter the ones with available open-sourced data. U : #unique tokens; l: learning rate; b: batch size;
+A total of eight tasks are included in SLDBench (we B: brier score; C: FLOPs.
+will continuously expand our dataset), and detailed Task Scenario # Seen # Unseen Target
+statistics are presented in Table 1: (1) Parallel Scal- parallel          36        12       L(N, P )
+ing Law (parallel) examines the effect of paral- vocab_size             1,080      120       L(N, V, D)
+lelism P and model size N on the language model- sft                     504        42       L(D)
+ing loss. This method involves creating P augmen- domain_mix              80        24       {Li (r)}5i=1
+tations of an input and aggregating the correspond-     moe              193        28       L(N,  E)
+                                                        d_constrain      161        21       L(N, D, U )
+ing outputs to generate a final response, conceptu- lr&bsz              2,702      117       L(l, b, D, N )
+ally similar to the Best-of-N approach (Chen et al., u_shape             389       127       B(C)
+2025a). (2) Vocabulary Scaling Law (vocab_size)
+models the unigram-normalized loss as a function of the non-vocabulary model size N , vocabulary
+size V , and dataset size D (Tao et al., 2024). (3) Supervised Finetuning Scaling Law (sft) models
+the finetuning loss based on the dataset size D (Lin et al., 2024). (4) Domain Mixture Scaling Law
+(domain_mix) models the pre-training loss for each domain based on its proportion in the training
+mixture (Ye et al., 2024). (5) Mixture of Experts Scaling Law (moe) models the loss in relation to
+
+
+                                                     3
+Published as a conference paper at ICLR 2026
+
+
+
+
+                 Expression subroutine
+    def scaling_law_func(X, θ):
+        X_aug = np.insert(X, 0, 1., axis=1)
+
+
+
+                                                        Initialization
+        m = X_aug.shape[1]                                                   Database              LLM              Evaluator
+        c, p = θ[:m], θ[m:]
+        return np.sum(c * X_aug ** p, axis=1)
+
+                Optimization subroutine                                  parent_subrotines, inspirations = database.sample()
+                                                                         prompt = build_prompt(parent_subroutines, inspirations)
+    def fit_scaling_law(X, Y):                                           diff = llm.generate(prompt)
+        m = X.shape[1] + 1                                               child_subroutines = apply_diff(parent_subroutines, diff)
+        mse = lambda (x,y): (x-y)**2                                     nmse = evaluator.execute(child_subroutines)
+        loss = lambda θ: mse(Y,scaling_law_func(X,θ))                    database.add(child_subroutines, nmse)
+        θ_init = np.random.rand(2 * m)
+        return minimize(loss,θ_init,method='BFGS').x                                         Program Evolution
+
+Figure 2: The SLDAgent System. Left: Each candidate program consists of two subroutines: an Expression
+that defines the symbolic model fθ (x), and an Optimization routine that fits its parameters θ to data. Right:
+The evolutionary loop. An LLM mutates a parent program sampled from a database. The resulting child is
+evaluated and inserted back into the database, continually improving the population.
+
+
+the network size N and the number of experts E (Krajewski et al., 2024). (6) Data Constrained
+Scaling Law (d_constrain) models the pre-training loss as a function of network size N , dataset
+size D, and the number of unique tokens U in the dataset. (7) Learning Rate and Batch Size Scaling
+Law (lr&bsz) models the pre-training loss based on learning rate l, batch size b, dataset size D, and
+network size N . This law is adapted from the Step Law (Li et al., 2025) that predicts the optimal
+learning rate lr∗ and batch size bsz ∗ given D and N . (8) U-shaped Scaling Law (u_shape) models
+the performance (measured by Brier score B) as a non-monotonic function of compute (measured
+in FLOPs C). This task is adapted from Wu & Lo (2024) as an adversarial extrapolation scenario.
+
+Execution environment and metrics. For each task, we hold out an extrapolation test set from
+the dataset by selecting data corresponding to the largest model or dataset sizes. This closely im-
+itates the practical scaling law use cases. The evaluation environment is a sandbox terminal with
+a minimal set of pre-installed Python packages (scikit-learn, pandas, and datasets). Agents
+have no network access during evaluation. The agent’s goal is to produce a Python script named
+law.py, which must contain the discovered scaling law defined within a function with a specified
+signature. Upon the agent’s completion, our evaluation script automatically computes the coefficient
+of determination (R2 ) on the test set. A perfect law should give R2 close to 1. Several tasks involve
+multiple control indices j, requiring the prediction of a scaling law with a distinct set of coefficients
+for each experimental setting j ∈ C. These include parallel (across two pre-training datasets),
+sft (across three SFT datasets and 14 pre-trained models), domain_mix (across four different mod-
+els), and u_shape (across nine datasets). Details can be found in Sec. A.2 and B.1.
+
+Specialty of SLDBench. The symbolism and open-endedness of SLDBench make it distinct from
+existing benchmarks in various ways. Traditional symbolic regression tasks (Udrescu & Tegmark,
+2020; Shojaee et al., 2025) focus on rediscovering a pre-known formula, thus they are most synthetic
+and not truly open-ended; Conversely, while agentic benchmarks like MLE-Bench (Chan et al.,
+2024b) involve open-ended problem-solving, their goal is to automate engineering workflows, not
+to produce a generalizable symbolic discovery. SLDBench provides a rigorous testbed for a deeper
+form of agentic scientific intelligence by uniquely combining the challenge of symbolic reasoning
+with a demand for abstract, multi-context generalization.
+
+
+3     SLDAGENT: E VOLUTIONARY S OLVERS FOR S CALING L AW D ISCOVERY
+
+Intuitively, SLDBench features a series of open-ended scientific discovery problems where the ob-
+jective is clear, computable, continuous, and unbiased (improving R2 to 1 in our case), while the
+perfect solution remains unknown even to human experts. Similar to other problems that fall into
+the same category, such as optimizing matrix multiplication efficiency (Fawzi et al., 2022) or im-
+proving the Ramsey number bound (Campos et al., 2023), the solution of these problems requires
+generations of efforts that continuously improving upon existing proposals. Consequently, a single
+round of proposal, no matter how impressive it is, is insufficient to push the limits toward the optimal
+solution, and an evolution-based systems specifically for SLD should be adopted. This motivates us
+
+
+                                                                         4
+Published as a conference paper at ICLR 2026
+
+
+
+
+Table 2: Performance on SLDBench for agents using GPT-5. Scores are R2 averaged over five runs. The best
+and second-best scores for each task are highlighted. “NA” indicates no valid output.
+                 parallel↑ vocab_size↑ SFT↑ domain_mix↑ moe↑ d_constrain↑ lr&bsz↑ u_shape↑ Avg. R2↑
+Aider              0.991      0.132    0.131     0.514    0.119    0.718      -0.659   -0.474    0.184
+Terminus-2         1.000      0.533    0.114     0.502    0.186    0.366      -0.754   -0.604    0.168
+Mini-SWE-Agent     0.997      0.554    0.853     0.873    0.352    0.903      -0.269   -0.491    0.471
+OpenCode           1.000      0.889    0.845     0.960    0.240    0.920      -0.368   -0.480    0.501
+OpenHands          1.000      0.182    0.640     0.899    0.466    0.534      -0.909   -0.278    0.317
+CodeX              0.999      0.977    0.855     0.933    0.649    0.763      -0.039   -0.740    0.550
+Goose              1.000      0.962    0.899     0.944    0.813    0.894      0.280    -0.232    0.695
+SLDAgent           1.000      0.987    0.993     0.988    0.773    0.944      0.604    -0.305    0.748
+Human              1.000      0.966    0.957     0.671    0.703    0.911      -0.076   -1.000    0.517
+
+
+
+to design SLDAgent, an evolutionary coding agent (Gao et al., 2025a) that discovers scaling laws
+by searching over the space of executable programs.
+
+Overview. As illustrated in Figure 2, the core design of SLDAgent is the evolution of a pair of sub-
+routines, (Expression, Optimization), which together define the model and the fitting function.
+We adopt this co-evolution design due to the nature of the SLD problem and that a general, problem-
+agnostic evolution (Novikov et al., 2025) faces challenges in fully exploiting the LLM capabilities
+(see ablations in Sec. B.6). Both functions are implemented by SLDAgent. The Expression(x, θ)
+implements a function fθ : x 7→ ŷ, mapping input features x to a prediction ŷ using parameters
+θ, while the Optimization routine finds the best-fit parameters θ̂ = arg minθ L(y, fθ (x)) for a
+given loss function L, producing a parameterized scaling law ready for extrapolation.
+
+Evolution. The SLDAgent is provided with the training set in its working directory, and it be-
+gins with a baseline program pair, typically a power-law function for Expression and a standard
+BFGS optimizer for Optimization. This program is executed once and stored into the evolutionary
+database (initially empty), together with its fitness score. At each evolution step, a parent program
+is selected from the database via a probabilistic mixture that prioritizes high-scoring programs (ex-
+ploitation, 70%), diversity (20%), and the top performers (elitism, 10%). This parent, along with
+several selected high-performing “inspiration” programs, is contextualized into a structured prompt
+(see Sec. C.1 for details). The LLM takes in the input and proposes a modification of parent’s code,
+for instance, by altering the law form, changing the optimizer, or tuning global variables. The re-
+sulting child program is executed: its Optimization routine fits the Expression on the given seen
+dataset, and the R2 score on training dataset will be computed. Finally, the new child and its score
+are added to the database for subsequent generations. The evolutionary loop terminates after a fixed
+budget of iterations. The program with the highest score in the final database is returned as the
+proposed law. The test set is left untouched throughout the whole evolution.
+
+Implementation remarks. To guide the LLM toward effective laws, the prompt includes task
+context, selected inspiration programs, and data statistics such as value ranges, mean, and variance.
+Following AlphaEvolve (Novikov et al., 2025), we increase sample diversity and prevent prema-
+ture convergence by using a multi-island strategy (five islands) and MAP-Elites, which structures
+the population by fitting score, complexity, and novelty. The system is built on the OpenEvolve
+framework (Sharma, 2025); see Sec. C.2 and D for full prompts and configurations.
+
+
+4     E XPERIMENTS AND A NALYSIS
+
+4.1   E XPERIMENTAL S ETUP
+
+We benchmark SLDAgent again human and existing agents on SLDBench. Our comparisons are
+along two perspectives: we first fix the LLM and compare SLDAgent against eight agentic systems,
+and then we compare SLDAgent with different LLMs against their native CLI systems.
+
+
+                                                   5
+Published as a conference paper at ICLR 2026
+
+
+
+
+Table 3: SLDBench performance of provider-specific agents together with reference rows for SLDAgent
+paired with the corresponding provider models. “G-2.5-Flash” denotes Gemini-2.5-Flash, “G-3-Pro” denotes
+Gemini-3-Pro-Preview, “C-Haiku-4.5” denotes Claude-Haiku-4.5, and “C-Sonnet-4.5” denotes Claude-Sonnet-
+4.5. Scores report R2 , averaged over five runs. Bold denotes the best value within each model family.
+                             parallel↑ vocab_size↑ SFT↑ domain_mix↑ moe↑ d_constrain↑ lr&bsz↑ u_shape↑ Avg. R2↑
+Gemini-CLI (G-2.5-Flash)       0.200      0.485   0.787       0.530   0.273   0.011    -0.873   -0.794   0.077
+SLDAgent (G-2.5-Flash)         1.000      0.960   0.983       0.991   0.810   0.936    -0.871   -0.758   0.506
+Gemini-CLI (G-3-Pro)           0.600      0.578   0.462       0.978   0.833   0.783    -0.332   -0.847   0.382
+SLDAgent (G-3-Pro)             1.000      0.982   0.992       0.984   0.766   0.853    0.513    -1.000   0.636
+Claude Code (C-Haiku-4.5)      1.000      0.895   0.894       0.905   0.394   0.778    -0.511   -1.000   0.419
+SLDAgent (C-Haiku-4.5)         1.000      0.969   0.965       0.980   0.705   0.947    -0.657   -0.754   0.519
+Claude Code (C-Sonnet-4.5)     0.998      0.962   0.916       0.971   0.858   0.916    -0.846   -1.000   0.472
+SLDAgent (C-Sonnet-4.5)        1.000      0.983   0.981       0.985   0.846   0.959    -0.514   -0.522   0.590
+CodeX (o4-mini)                1.000      0.861   0.883       0.553   0.468   0.805    -0.773   -1.000   0.349
+SLDAgent (o4-mini)             1.000      0.972   0.994       0.989   0.773   0.917    0.611    -1.000   0.657
+CodeX (GPT-5)                  0.999      0.977   0.855       0.933   0.649   0.763    -0.039   -0.740   0.550
+SLDAgent (GPT-5)               1.000      0.987   0.993       0.988   0.773   0.944    0.604    -0.305   0.748
+Human                          1.000      0.966   0.957       0.671   0.703   0.911    -0.076   -1.000   0.517
+
+
+
+Agent baselines. We use o4-mini as the default LLM for all folowing baseline agents: (1)
+Aider (Aider-AI, 2025), a CLI pair programmer that edits files in a local Git repository, shows diffs,
+and auto-commits changes; (2) Terminus (Terminal-Bench Team, 2025), a native Python agent that
+controls a dockerized environment solely via an interactive tmux session by sending keystrokes,
+enabling fine-grained terminal control; (3) OpenHands (Wang et al., 2025), a general-purpose de-
+veloper agent that can edit code, run Bash, and perform file operations in a full agentic development
+environment (v0.55.0); (4) Codex (OpenAI, 2025), OpenAI’s cloud software-engineering agent
+that executes parallel tasks in isolated sandboxes preloaded with the target repository; (5) Open-
+Code (sst, 2025), an open-source, terminal-based assistant oriented toward local coding workflows;
+(6) Goose (Block, 2025), a local, extensible engineering agent that writes and runs code, orches-
+trates workflows, and integrates with external tools/APIs; (7) Mini-SWE-Agent (SWE-agent Team,
+2025), a ∼100-line agent tailored to repository-level edits and SWE-bench-style tasks (Jimenez
+et al., 2024a); and finally, Human, the law discovered in the original literature, serving as a strong
+reference baseline. We refit some laws on our seen data split and recruit a human expert to propose
+a law for lr&bsz, for which no law exists. Further details are presented in Sec. A.3.
+
+LLM baselines. We compare SLDAgent instantiated with different LLMs against the following
+native command-line code agents: Gemini-2.5-Flash and Gemini-3-pro-preview using Gemini-
+CLI (Google, 2025); Claude-Sonnet-4.5 and Claude-Haiku-4.5 using Claude Code (Anthropic,
+2025); and o4-mini and GPT-5 using Codex (OpenAI, 2025).
+
+Evaluation metrics. We report the average R2 over 5 runs for each method on the test set of each
+SLD task in Tables 2 and 3, and postpone the standard deviations in Sec. B.2. Since R2 is normalized
+and has an upper bound 1, the values are also comparable across tasks. We clip the scores between
+[−1, 1] when averaging across tasks to avoid significant influence from single task failure.
+
+4.2     R ESULTS A NALYSIS
+
+Superiority of SLDAgent against baseline agents. As shown in Table 2, when benchmarked on
+the GPT-5 model, SLDAgent achieves an average R2 score of 0.748, outperforming all competing
+agent architectures, including the next-best Goose (0.695) and CodeX (0.550). Notably, SLDAgent
+matches the human baseline on the easy parallel task (R2 = 1.000) and exceeds human perfor-
+mance on all remaining tasks, yielding the best overall average score (vs. Human at 0.517). This
+result underscores that the agent design (rather than the underlying LLM alone) is decisive: other
+agents paired with the same GPT-5 model still fail to consistently reach expert-level performance
+across the full SLDBench task suite.
+
+Pushing the performance toward superhuman levels across model families. We further pair
+SLDAgent with a range of provider models and compare against the corresponding provider-specific
+
+
+                                                          6
+Published as a conference paper at ICLR 2026
+
+
+
+
+CLI agents in Table 3. Across all evaluated model families, SLDAgent consistently improves the
+average R2 over the native CLI systems, with gains ranging from +0.100 (Claude-Haiku-4.5) to
++0.429 (Gemini-2.5-Flash). Equipped with GPT-5, SLDAgent matches or exceeds the human expert
+on every task (matching on parallel and exceeding on the other tasks) and achieves the highest
+overall average (R2 = 0.748). We note that while SLDAgent strongly improves performance for
+smaller models, some difficult tasks (e.g., lr&bsz for Gemini-2.5-Flash / Claude-Haiku-4.5) can
+still remain below the human reference, highlighting remaining model-capacity bottlenecks.
+
+Task difficulty analysis. The tasks in SLDBench span a wide spectrum of difficulty (Table 2).
+parallel is easy, with most agents achieving near-perfect R2 . In contrast, lr&bsz and u_shape
+are particularly challenging: many baseline agents exhibit strongly negative R2 (and the human
+reference is also poor on u_shape), indicating frequent failure modes and high variance. Tasks
+such as moe and d_constrain also differentiate agent capabilities: while several systems perform
+reasonably on some tasks, SLDAgent is the only method that is consistently strong across nearly the
+full suite, with u_shape remaining the primary outlier. For many SLDBench tasks, the ground-truth
+scaling laws remain non-obvious, and the prevalence of negative scores for weaker agents suggests
+that robust discovery requires both strong models and effective agentic search.
+
+4.3    L AW F ORMULATION A NALYSIS
+
+An intriguing study is how SLDAgent-proposed laws is different from human-proposed laws, and
+why this leads to better performance. In the easy tasks like parallel where a simple Chinchilla-
+like law is sufficient, the slight performance difference is mostly due to optimization choices. While
+in other tasks, the scaling law formulas are different. Below, we choose the sft and moe tasks to
+analyze their differences carefully. We postpone the analysis of improved optimization in Sec. B.6.
+The SLDAgent-discovered laws analyzed below are the ones with the highest observed data fit across
+all LLMs and random seeds.
+
+The sft task. We model the loss L as a function of SFT dataset size D. Prior work (Lin et al.,
+2024) and SLDAgent consider the following saturated power-law forms:
+                                  θ0                                                        θ0
+      Human law:   L = θ2 +    θ
+                                           ,            SLDAgent law:     L = θ2 +                   .
+                              D +θ
+                                 1
+                                       3                                               1 + (D/θ3 )θ1
+While the two parameterizations have comparable expressive capacity (both describe diminishing
+returns toward an asymptote), they differ in how the “effective data size” θ3 is incorporated. In
+the human law, θ3 enters additively alongside Dθ1 , which implicitly assigns θ3 the same units as
+Dθ1 and makes its interpretation depend on the exponent. In contrast, the SLDAgent law uses
+the dimensionless ratio (D/θ3 )θ1 , so θ3 retains the natural unit of dataset size and directly sets
+the characteristic data scale at which the curve transitions from steep improvement to saturation.
+This dimensional consistency yields parameters with clearer practical meaning (e.g., how much
+pre-training knowledge effectively transfers into the SFT stage) and typically improves downstream
+usability of the fitted law, as analyzed in Sec. 4.5.
+
+The moe task. The moe law describes the loss L as a function of the number of experts (E) and
+the number of parameters (N ). Krajewski et al. (2024) proposes the following human-designed
+predictor:
+                                                                              
+             Human law: L = exp θ0 log N + θ1 log Ê + θ2 log N log Ê + θ3 ,
+
+where Ê is a parameterized transformation of E for numerical stability. In contrast, SLDAgent
+discovers a more accurate and better-behaved functional form:
+                                                  θ1 · N θ2
+                      SLDAgent law:        L=                  + θ5 · N 0.6θ2 + θ6 .
+                                                1 + θ 3 · E θ4
+
+This discovered law cleanly separates (i) a primary parameter-driven scaling term θ1 N θ2 whose
+contribution is attenuated by the expert-dependent factor 1 + θ3 E θ4 , capturing diminishing returns
+from adding experts, and (ii) an additional parameter-dependent component θ5 N 0.6θ2 that follows
+the same exponent family but with a reduced effective scaling rate. Importantly, the additive constant
+
+
+                                                    7
+Published as a conference paper at ICLR 2026
+
+
+
+
+Table 4: LLM selection results (PearCorr, RelAcc) on three datasets in percentage. The best result within the
+same dataset is in bold font, and the second best result is underlined.
+  Dataset    Metric      ModelSize   ZeroShot    RectifiedLaw   NLPMetrics    SubTuning    SLDAgentLaw
+             PearCorr↑      -29.8       -12.8         60.1          76.1          79.4          84.6
+  FLAN
+             RelAcc↑        75.6         82.3        100.0          84.7          71.8          100.0
+             PearCorr↑      38.0         6.1         76.4           78.9          90.3          83.6
+  Wikitext
+             RelAcc↑        68.5        84.4         44.0           87.5         100.0          100.0
+             PearCorr↑      -27.4       -53.2        66.7           80.1         86.3           94.8
+  Gigaword
+             RelAcc↑        77.3         83.3        78.3           86.8         100.0          100.0
+
+θ6 acts as an irreducible loss floor, ensuring realistic extrapolation. In particular, as E → ∞ the first
+term vanishes and L approaches θ5 N 0.6θ2 + θ6 ; and when the fitted exponent satisfies the typical
+scaling regime θ2 < 0, both N θ2 and N 0.6θ2 decay with increasing N , so L further converges
+to the finite limit θ6 as N → ∞. The human law, being an exponential of log-linear terms with
+an interaction log N log Ê, is far more sensitive under extrapolation and can yield qualitatively
+different asymptotics depending on fitted signs (e.g., if the interaction coefficient is positive, the
+exponent grows without bound as scale increases). Empirically, the discovered SLDAgent form also
+fits the observed scaling substantially better than the human proposal (as reflected by the higher R2
+0.891 vs. 0.732).
+
+4.4   A PPLICATION I: H YPERPARAMETER O PTIMIZATION FOR P RE - TRAINING
+
+A critical challenge in pre-training LLMs is identifying the optimal learning rate (lr) and batch
+size (bsz) for a given model and dataset. Conventional methods often involve extensive hyperpa-
+rameter sweeps on smaller scales to fit a predictive scaling law. In this process, only the single
+best-performing configuration from each sweep is typically used to fit a law for the optimal hy-
+perparameters (lr∗ , bsz ∗ ) as a function of model size (N ) and dataset size (D). For instance, the
+original StepLaw (Li et al., 2025) ran approximately 3,000 experiments but used only 17 optimal
+points to fit its law (lr∗ = cN α Dβ , bsz ∗ = dDγ ), discarding the vast majority of experimental data.
+In contrast, the SLDAgent discovers a compre-
+hensive law that models the final loss L as a
+function of N , D, lr, and bsz. This explicit
+functional form allows us to find the optimal
+hyperparameters analytically. By treating the
+loss as a surface over the hyperparameter space,
+we locate the minimum by setting the partial                                          (Optimal loss)
+
+derivatives ∂L/∂lr, ∂L/∂bsz to zero, and solv-                                             (SLDAgent law)
+
+ing the resulting system of equations. This
+calculus-based approach yields a closed-form
+solution for the optimal lr∗ and bsz ∗ as func-
+tions of N and D. The full derivation is detailed
+in Sec. B.4. We then apply the derived formula
+on the extrapolation setting following StepLaw:
+a 1B-parameter model trained on 100B tokens,
+which is at least twice as large as all observed Figure 3: Ground-truth validation-loss heatmap for a
+experiments. As shown in fig. 3, the analyti- 1B-parameter LLM trained on 100B tokens.
+cally derived optimum is marked by the blue star (lr = 1.77 × 10−3 , bsz = 402). Training at the
+nearest available grid point (lr = 1.95×10−3 , bsz = 384) yields an actual validation loss of 2.0776,
+which is very close to the true optimal loss of 2.0762 marked by the red star (relative error 0.067%).
+This demonstrates that the discovered law is accurate enough to analytically derive near-optimal
+hyperparameters for a significantly larger scenario, validating its predictive power in practice.
+
+4.5   A PPLICATION II: LLM S ELECTION FOR F INE - TUNING
+
+Another challenge for LLM practitioners as discussed in Lin et al. (2024) is to select the optimal
+pre-trained model from model hubs like HuggingFace to fine-tune for a specific downstream task.
+While fine-tuning all candidates on the full dataset and select the best in hindsight is optimal, it is
+often prohibitively expensive. A more practical strategy is to predict final performance based on
+
+
+                                                     8
+Published as a conference paper at ICLR 2026
+
+
+
+
+small-scale experiments. Following the methodology of Lin et al. (2024), we fit the sft law on a
+small data subset (6.25% of the full dataset) and use it to predict performance on the full dataset,
+and select the best model based on the prediction.
+We evaluate the law discovered by SLDAgent (as presented in Sec. 4.3) against five established
+baseline laws from Zeng et al. (2025): (1) RectifiedLaw (Lin et al., 2024) uses the sft scaling
+law discovered by human; (2) NLPMetrics (Yang et al., 2022) uses proxy generalization metrics
+for selection; (3) SubTuning, uses the performance of subset fine-tuning as selection score; (4)
+ModelSize uses logarithm of the number of model parameters for selection; (5) ZeroShot uses the
+zero-shot performance on the task data as predictor. LLM selection performance is measured using
+two metrics from Lin et al. (2024): the Pearson correlation coefficient (PearCorr), which assesses
+a method’s ability to rank models correctly, and Relative Accuracy (RelAcc), which measures the
+performance of the selected model relative to the best and worst possible choices.
+Table 4 shows the results of selecting the optimal LLM from 14 candidates on 3 downstream
+datasets. On average, SLDAgentLaw achieves a perfect RelAcc of 100.0%, indicating it consis-
+tently identifies the best-performing LLM across all three datasets, while other methods cannot.
+Furthermore, it obtains the highest average PearCorr of 87.7%. This highlights its superior abil-
+ity to accurately rank the candidate models, and show that SLDAgent can discover robust laws for
+computationally efficient model selection.
+
+5   R ELATED W ORKS AND D ISCUSSIONS
+Coding agents and benchmarks. Terminal-centric coding agents combine program synthesis
+with execution, editing, package management, and verification loops (Yang et al., 2024; Wang et al.,
+2024), enabling end-to-end automation of development workflows and research pipelines. Recent
+systems (e.g., Codex (OpenAI, 2025), OpenHands (Wang et al., 2025), Claude Code (Anthropic,
+2025), Gemini CLI (Google, 2025)) have shifted from single-shot code generation to iterative, tool-
+augmented planning and self-repair (Shinn et al., 2023), handling tasks such as dependency reso-
+lution, unit-test authoring, and regression debugging (Google, 2025; Yang et al., 2024; Hu et al.,
+2025). In parallel, agentic benchmarks have moved beyond toy problems toward realistic, repo-
+level software engineering (e.g., SWE-bench and variants) (Jimenez et al., 2024a; OpenAI, 2024;
+Jimenez et al., 2024b; Rashid et al., 2025), ML engineering and MLOps tasks (e.g., MLE-oriented
+suites) (Chan et al., 2025; Huang et al., 2024), and algorithm-optimization settings that require
+measurement-driven iteration (Romera-Paredes et al., 2024; Mankowitz et al., 2023; Sun et al.,
+2025). Our benchmark follows this trend: it evaluates agents that plan, execute, and reflect inside a
+real development environment (All Hands AI, 2025; Jimenez et al., 2025) and targets problems of
+interest to both industry practitioners and the scientific community rather than synthetic puzzles.
+
+Scientific discovery AI. A growing body of work positions AI agents as assistants—or even au-
+tonomous actors—in the scientific discovery loop, as surveyed by recent overviews on scientific AI
+and self-evolving agents (Gridach et al., 2025; Gao et al., 2025b). Early benchmarks in this area
+largely emphasized Kaggle-style machine learning engineering (e.g., ScienceAgentBench, MLE-
+bench) (Chen et al., 2025b; Chan et al., 2024a), while another line of work assessed reproducibility
+and research implementation fidelity (e.g., PaperBench, nanoGPT reproduction tasks) (Starace et al.,
+2025; Zhao et al., 2025). Closest to our setting is LLM-SRBench, which probes symbolic regres-
+sion for disciplines such as physics, materials, and biology, typically using synthetic or augmented
+datasets (Shojaee et al., 2025). Our work differs in both settings and domain: we introduce SLD
+with explicit control groups, emphasize open-ended, real-world experimental traces over synthetic
+datasets with pre-known laws, and firstly unlock symbolic regression in the domain of AI research.
+
+Neural scaling law. Scaling laws have been documented across multiple axes such as: (i) model-
+size scaling, where pretraining loss and downstream accuracy follow smooth power-law trends as
+parameters increase (Kaplan et al., 2020; Hestness et al., 2017; Henighan et al., 2020); (ii) data
+scaling, in which performance improves predictably with the number and diversity of tokens (Ka-
+plan et al., 2020; Hestness et al., 2017); (iii) transfer scaling, where downstream performance scales
+with pretraining compute and data even with modest fine-tuning (Hernandez et al., 2021); (iv) in-
+context learning scaling, where few-shot and reasoning capabilities strengthen with both parameter
+count and pretraining tokens (Brown et al., 2020); (v) emergent or phase-transition effects, in which
+
+                                                  9
+Published as a conference paper at ICLR 2026
+
+
+
+
+discrete capabilities appear once scale thresholds are crossed (Wei et al., 2022); (vi) alignment and
+preference-model scaling, tying instruction-following and RLHF quality to the volume and qual-
+ity of preference data (Ouyang et al., 2022; Bai et al., 2022); (vii) multimodal scaling, extending
+power-law trends to vision–language models and revealing data-mixture sensitivity (Radford et al.,
+2021; Jia et al., 2021; Alayrac et al., 2022); (viii) architecture-aware scaling, including sparse MoE
+regimes that increase effective capacity at similar training FLOPs (Fedus et al., 2021); and (ix) data
+quality scaling, which quantifies how higher-quality or more task-aligned tokens substitute for raw
+volume in determining performance (Penedo et al., 2023; Gadre et al., 2023). This is an actively
+grown up area and SLDBench will continue to collect more tasks in the future.
+
+6   D ISCUSSION , L IMITATIONS , AND F UTURE W ORK
+Our work presents a significant step toward agent-based scientific discovery, yet several limitations
+remain that chart the course for future research:
+
+1. Benchmark Expansion. SLDBench currently comprises eight scenarios. While these cover
+   varied difficulties, we aim to expand the benchmark with additional tasks to probe a broader
+   spectrum of scientific challenges. Furthermore, we plan to adjust the seen/unseen splits in exist-
+   ing scenarios to create more challenging extrapolation settings.
+2. Rediscovery vs. Novel Discovery. The present iteration emphasizes rediscovering known scal-
+   ing laws to verify capability. A pivotal next step is applying our framework to real-world, unex-
+   plored datasets to facilitate genuine novel discoveries. Additionally, SLDBench currently focuses
+   on law discovery (finding formulas for fixed variables). We view variable discovery—proposing
+   which new metrics (e.g., “data mixture”) to measure—as a complementary challenge. Extending
+   our framework to jointly discover both variables and laws is an ambitious direction for future
+   work.
+3. Overfitting and Self-Verification. A critical limitation is the risk of overfitting to the training
+   data. Unlike general-purpose coding agents (e.g., CodeX), which offer the flexibility to explicitly
+   create train/validation splits or implement custom self-verification loops, SLDAgent currently
+   optimizes directly against the provided data. Evaluating the true validity of a discovered law
+   without access to extrapolation test data is inherently difficult. Future iterations must enhance
+   the “self-verification” capabilities of the agent to distinguish between robust physical laws and
+   statistical artifacts.
+4. Specialization vs. Generalization. While SLDAgent’s specialized design yields state-of-the-art
+   performance, this raises an open question: can general-purpose agents learn to specialize? An
+   exciting research direction is investigating methods for general agents to autonomously adapt or
+   learn from the trajectories of successful specialized agents like SLDAgent.
+
+Summary. In summary, this paper addresses the challenge of scaling law discovery—a tradition-
+ally slow, human-driven process—by investigating whether an AI agent can automate this open-
+ended scientific task. We introduce SLDBench, the first comprehensive benchmark for this prob-
+lem, and propose SLDAgent, a novel, evolution-based agent designed to navigate the vast symbolic
+search space of potential formulas. Our extensive experiments demonstrate that SLDAgent achieves
+superhuman performance, discovering laws that are not only more accurate in extrapolation but also
+more conceptually sound than established human-derived formulas. By validating the practical util-
+ity of these discoveries and open-sourcing our framework, this work establishes a new paradigm
+where AI systems can autonomously understand and accelerate their own development.
+
+
+
+
+                                                 10
+Published as a conference paper at ICLR 2026
+
+
+
+
+R EFERENCES
+Josh Achiam, Steven Adler, Sandhini Agarwal, Lama Ahmad, Ilge Akkaya, Florencia Leoni Ale-
+  man, Diogo Almeida, Janko Altenschmidt, Sam Altman, Shyamal Anadkat, et al. Gpt-4 technical
+  report. arXiv preprint arXiv:2303.08774, 2023. 1
+Aider-AI. Aider: Ai pair programming in your terminal. https://github.com/Aider-AI/
+  aider, 2025. GitHub repository; accessed 2025-09-11. 6
+Jean-Baptiste Alayrac, Jeff Donahue, Pauline Luc, Antoine Miech, Iain Barr, Yana Hasson, Karel
+  Lenc, Arthur Mensch, Katie Millican, Malcolm Reynolds, et al. Flamingo: a visual language
+  model for few-shot learning. In Advances in Neural Information Processing Systems (NeurIPS),
+  2022. URL https://arxiv.org/abs/2204.14198. 10
+All Hands AI. Custom sandbox | openhands docs, 2025. URL https://docs.all-hands.dev/
+  usage/how-to/custom-sandbox-guide. 9
+Shun-ichi Amari. Backpropagation and stochastic gradient descent method. Neurocomputing, 5
+  (4-5):185–196, 1993. 3
+Anthropic. Claude code overview. https://docs.anthropic.com/en/docs/claude-code/
+  overview, 2025. Documentation; accessed 2025-09-11. 6, 9, 33
+Yuntao Bai, Andy Jones, Kamal Ndousse, Amanda Askell, Anna Chen, Nova DasSarma, Dawn
+  Drain, Stanislav Fort, Deep Ganguli, Tom Henighan, et al. Training a helpful and harmless
+  assistant with reinforcement learning from human feedback. arXiv preprint arXiv:2204.05862,
+  2022. URL https://arxiv.org/abs/2204.05862. 10
+Xiao Bi, Deli Chen, Guanting Chen, Shanhuang Chen, Damai Dai, Chengqi Deng, Honghui Ding,
+  Kai Dong, Qiushi Du, Zhe Fu, et al. Deepseek llm: Scaling open-source language models with
+  longtermism. arXiv preprint arXiv:2401.02954, 2024. 1
+Block. goose: a local, extensible engineering agent. https://github.com/block/goose, 2025.
+  GitHub repository; accessed 2025-09-11. 6
+Tom B Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, Jared Kaplan, Prafulla Dhariwal,
+  Arvind Neelakantan, Pranav Shyam, Girish Sastry, Amanda Askell, et al. Language models are
+  few-shot learners. In Advances in Neural Information Processing Systems (NeurIPS), 2020. URL
+  https://arxiv.org/abs/2005.14165. 9
+Steven L. Brunton, Joshua L. Proctor, and J. Nathan Kutz. Discovering governing equations
+  from data by sparse identification of nonlinear dynamical systems. Proceedings of the National
+  Academy of Sciences, 113(15):3932–3937, 2016. doi: 10.1073/pnas.1517384113. 18
+Marcelo Campos, Simon Griffiths, Robert Morris, and Julian Sahasrabudhe. An exponential im-
+ provement for diagonal ramsey. arXiv preprint arXiv:2303.09521, 2023. 4
+Jun Shern Chan, Neil Chowdhury, Oliver Jaffe, James Aung, Dane Sherburn, Evan Mays, Giulio
+  Starace, Kevin Liu, Leon Maksin, Tejal Patwardhan, Lilian Weng, and Aleksander Madry. Mle-
+  bench: Evaluating machine learning agents on machine learning engineering. arXiv preprint
+  arXiv:2410.07095, 2024a. doi: 10.48550/arXiv.2410.07095. URL https://arxiv.org/abs/
+  2410.07095. 9
+Jun Shern Chan, Neil Chowdhury, Oliver Jaffe, James Aung, Dane Sherburn, Evan Mays, Giulio
+  Starace, Kevin Liu, Leon Maksin, Tejal Patwardhan, et al. Mle-bench: Evaluating machine learn-
+  ing agents on machine learning engineering. arXiv preprint arXiv:2410.07095, 2024b. 2, 4
+Jun Shern Chan, Neil Chowdhury, Oliver Jaffe, James Aung, Dane Sherburn, Evan Mays, Giulio
+  Starace, Kevin Liu, Leon Maksin, Tejal Patwardhan, Lilian Weng, and Aleksander M ˛
+                                                                                  adry. MLE-
+  bench: Evaluating machine learning agents on machine learning engineering. In ICLR, 2025.
+  arXiv:2410.07095. 9
+Mouxiang Chen, Binyuan Hui, Zeyu Cui, Jiaxi Yang, Dayiheng Liu, Jianling Sun, Junyang Lin,
+ and Zhongxin Liu. Parallel scaling law for language models. arXiv preprint arXiv:2505.10475,
+ 2025a. 1, 3, 21
+
+
+                                               11
+Published as a conference paper at ICLR 2026
+
+
+
+
+Ziru Chen, Shijie Chen, Yuting Ning, Qianheng Zhang, Boshi Wang, Botao Yu, Yifei Li, Zeyi Liao,
+  Chen Wei, Zitong Lu, Vishal Dey, Mingyi Xue, Frazier N. Baker, Benjamin Burns, Daniel Adu-
+  Ampratwum, Xuhui Huang, Xia Ning, Song Gao, Yu Su, and Huan Sun. Scienceagentbench:
+  Toward rigorous assessment of language agents for data-driven scientific discovery. In Interna-
+  tional Conference on Learning Representations (ICLR), 2025b. doi: 10.48550/arXiv.2410.05080.
+  URL https://arxiv.org/abs/2410.05080. arXiv:2410.05080. 9
+
+Alhussein Fawzi, Matej Balog, Aja Huang, Thomas Hubert, Bernardino Romera-Paredes, Moham-
+  madamin Barekatain, Alexander Novikov, Francisco J R. Ruiz, Julian Schrittwieser, Grzegorz
+  Swirszcz, et al. Discovering faster matrix multiplication algorithms with reinforcement learning.
+  Nature, 610(7930):47–53, 2022. 4
+
+William Fedus, Barret Zoph, and Noam Shazeer. Switch transformers: Scaling to trillion parameter
+ models with simple and efficient sparsity. arXiv preprint arXiv:2101.03961, 2021. URL https:
+ //arxiv.org/abs/2101.03961. 10
+
+Roger Fletcher. Practical methods of optimization. John Wiley & Sons, 2000. 3
+
+Shubham Gadre et al. Datacomp: In search of the next generation of multimodal datasets. arXiv
+  preprint arXiv:2304.14108, 2023. URL https://arxiv.org/abs/2304.14108. 10
+
+Huan-ang Gao, Jiayi Geng, Wenyue Hua, Mengkang Hu, Xinzhe Juan, Hongzhang Liu, Shilong
+  Liu, Jiahao Qiu, Xuan Qi, Yiran Wu, et al. A survey of self-evolving agents: On path to artificial
+  super intelligence. arXiv preprint arXiv:2507.21046, 2025a. 5
+
+Huan-ang Gao, Jiayi Geng, Wenyue Hua, Mengkang Hu, Xinzhe Juan, Hongzhang Liu, Jiahao Qiu,
+  Xuan Qi, Yiran Wu, Hongru Wang, Han Xiao, Yuhang Zhou, Shaokun Zhang, Jiayi Zhang, Jinyu
+  Xiang, Yixiong Fang, Qiwen Zhao, Dongrui Liu, Qihan Ren, Cheng Qian, Zhenghailong Wang,
+  Minda Hu, Huazheng Wang, Qingyun Wu, Heng Ji, Mengdi Wang, et al. A survey of self-evolving
+  agents: On path to artificial super intelligence. arXiv preprint arXiv:2507.21046, 2025b. URL
+  https://arxiv.org/abs/2507.21046. 2, 9
+
+Google.    Gemini cli | gemini code assist.                 https://developers.google.com/
+  gemini-code-assist/docs/gemini-cli, 2025.                Documentation; accessed 2025-09-09.
+  6, 9, 33
+
+Mourad Gridach, Jay Nanavati, Khaldoun Zine El Abidine, Lenon Mendes, and Christina Mack.
+ Agentic ai for scientific discovery: A survey of progress, challenges, and future directions. arXiv
+ preprint arXiv:2503.08979, 2025. URL https://arxiv.org/abs/2503.08979. 9
+
+Tom Henighan, Jared Kaplan, Mor Katz, and Mark Chen. Scaling laws for autoregressive generative
+  modeling. In arXiv preprint arXiv:2010.14701, 2020. 9
+
+Danny Hernandez, Jared Kaplan, Tom Henighan, and Sam McCandlish. Scaling laws for transfer.
+  arXiv preprint arXiv:2102.01293, 2021. URL https://arxiv.org/abs/2102.01293. 9
+
+Joel Hestness, Sharan Narang, Newsha Ardalani, Gregory Diamos, Heewoo Jun, Hassan Kianinejad,
+  Md. Mostofa Ali Patwary, Yang Yang, and Yanqi Zhou. Deep learning scaling is predictable,
+  empirically. arXiv preprint arXiv:1712.00409, 2017. 9
+
+Jordan Hoffmann, Sebastian Borgeaud, Arthur Mensch, Elena Buchatskaya, Trevor Cai, Eliza
+  Rutherford, Diego de Las Casas, Lisa Anne Hendricks, Johannes Welbl, Jardar Uesato, et al.
+  Training compute-optimal large language models. In Advances in Neural Information Processing
+  Systems, volume 35, pp. 30448–30462, 2022. 1
+
+Ruida Hu, Chao Peng, Xinchen Wang, Junjielong Xu, and Cuiyun Gao. Repo2Run: Automated
+  building executable environment for code repository at scale. arXiv preprint arXiv:2502.13681,
+  2025. 9
+
+Qian Huang, Jian Vora, Percy Liang, and Jure Leskovec. Mlagentbench: Evaluating language agents
+  on machine learning experimentation. arXiv preprint arXiv:2310.03302, 2024. 9
+
+
+                                                12
+Published as a conference paper at ICLR 2026
+
+
+
+
+Naman Jain, King Han, Alex Gu, Wen-Ding Li, Fanjia Yan, Tianjun Zhang, Sida Wang, Armando
+  Solar-Lezama, Koushik Sen, and Ion Stoica. Livecodebench: Holistic and contamination free
+  evaluation of large language models for code. arXiv preprint arXiv:2403.07974, 2024. 27
+
+Chao Jia, Yinfei Yang, Ye Xia, Yi-Ting Chen, Zarana Parekh, Hieu Pham, Quoc V. Le, Yunhsuan
+  Sung, Zhen Li, and Tom Duerig. Scaling up visual and vision-language representation learning
+  with noisy text supervision. In Proceedings of the 38th International Conference on Machine
+  Learning (ICML), Proceedings of Machine Learning Research (PMLR), 2021. URL https:
+  //arxiv.org/abs/2102.05918. 10
+
+Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir Press, and Karthik
+  Narasimhan. SWE-bench: Can language models resolve real-world github issues? In ICLR,
+  2024a. arXiv:2310.06770. 6, 9
+
+Carlos E. Jimenez et al. SWE-bench multimodal: Do AI systems generalize to multimodal github
+  issues? arXiv preprint arXiv:2410.03859, 2024b. 9
+
+Carlos E. Jimenez et al. SWE-bench goes live! arXiv preprint arXiv:2505.23419, 2025. 9
+
+Jared Kaplan, Sam McCandlish, Tom Henighan, Tom B Brown, Benjamin Chess, Rewon Child,
+   Scott Gray, Chris Hallacy, Jan Leike, Aditya Ramesh, et al. Scaling laws for neural language
+   models. In arXiv preprint arXiv:2001.08361, 2020. 1, 9
+
+John R Koza. Genetic programming: on the programming of computers by means of natural selec-
+  tion, volume 1. MIT press, 1992. 18
+
+Jakub Krajewski, Jan Ludziejewski, Kamil Adamczewski, Maciej Pióro, Michał Krutul, Szymon
+  Antoniak, Kamil Ciebiera, Krystian Król, Tomasz Odrzygóźdź, Piotr Sankowski, et al. Scaling
+  laws for fine-grained mixture of experts. arXiv preprint arXiv:2402.07871, 2024. 1, 4, 7, 22
+
+William La Cava, Patryk Orzechowski, Bogdan Burlacu, Fabrício Olivetti de França, Marco Vir-
+ golin, Ying Jin, Michael Kommenda, and Jason H. Moore. Contemporary symbolic regression
+ methods and their relative performance. arXiv preprint arXiv:2107.14351, 2021. 18
+
+Houyi Li, Wenzhen Zheng, Jingcheng Hu, Qiufeng Wang, Hanshan Zhang, Zili Wang, Shijie
+  Xuyang, Yuantao Fan, Shuigeng Zhou, Xiangyu Zhang, et al. Predictable scale: Part i–optimal
+  hyperparameter scaling law in large language model pretraining. arXiv e-prints, pp. arXiv–2503,
+  2025. 1, 4, 8, 23
+
+Haowei Lin, Baizhou Huang, Haotian Ye, Qinyu Chen, Zihao Wang, Sujian Li, Jianzhu Ma, Xiaojun
+  Wan, James Zou, and Yitao Liang. Selecting large language model to fine-tune via rectified
+  scaling law. arXiv preprint arXiv:2402.02314, 2024. 1, 3, 7, 8, 9, 21
+
+Yang Liu, Dan Iter, Yichong Xu, Shuohang Wang, Ruochen Xu, and Chenguang Zhu. G-eval: NLG
+  evaluation using GPT-4 with better human alignment. In Proceedings of the 2023 Conference
+  on Empirical Methods in Natural Language Processing, pp. 2511–2522, Singapore, December
+  2023. Association for Computational Linguistics. doi: 10.18653/v1/2023.emnlp-main.153. URL
+  https://aclanthology.org/2023.emnlp-main.153/. 18
+
+Chris Lu, Cong Lu, Robert Tjarko Lange, Jakob Foerster, Jeff Clune, and David Ha. The ai scien-
+  tist: Towards fully automated open-ended scientific discovery. arXiv preprint arXiv:2408.06292,
+  2024. 2
+
+Daniel J. Mankowitz et al. Faster sorting algorithms discovered using deep reinforcement learning.
+  Nature, 2023. doi: 10.1038/s41586-023-06004-9. 9
+
+Niklas Muennighoff, Alexander Rush, Boaz Barak, Teven Le Scao, Nouamane Tazi, Aleksandra
+  Piktus, Sampo Pyysalo, Thomas Wolf, and Colin A Raffel. Scaling data-constrained language
+  models. In Advances in Neural Information Processing Systems, volume 36, pp. 50358–50376,
+  2023. 22
+
+
+                                               13
+Published as a conference paper at ICLR 2026
+
+
+
+
+Alexander Novikov, Ngân Vũ, Marvin Eisenberger, Emilien Dupont, Po-Sen Huang, Adam Zsolt
+  Wagner, Sergey Shirobokov, Borislav Kozlovskii, Francisco JR Ruiz, Abbas Mehrabian,
+  et al. Alphaevolve: A coding agent for scientific and algorithmic discovery. arXiv preprint
+  arXiv:2506.13131, 2025. 5
+OpenAI.   Introducing SWE-bench verified, 2024.            URL https://openai.com/index/
+  introducing-swe-bench-verified/. 9
+OpenAI. Introducing codex. https://openai.com/index/introducing-codex/, 2025. Prod-
+  uct announcement; accessed 2025-09-11. 6, 9, 33
+Long Ouyang, Jeff Wu, Xu Jiang, Diogo Almeida, Carroll L. Wainwright, Pamela Mishkin, Chong
+  Zhang, Sandhini Agarwal, Katarina Slama, Alex Ray, et al. Training language models to fol-
+  low instructions with human feedback. In Advances in Neural Information Processing Systems
+  (NeurIPS), 2022. URL https://arxiv.org/abs/2203.02155. 10
+Guilherme Penedo, Quentin Malartic, Daniel Hesslow, Ruxandra Cojocaru, Alessandro Cappelli,
+  Hamza Alobeidli, Baptiste Pannier, Ebtesam Almazrouei, and Julien Launay. The refinedweb
+  dataset for falcon llm: Outperforming curated corpora with web data, and web data only. arXiv
+  preprint arXiv:2306.01116, 2023. URL https://arxiv.org/abs/2306.01116. 10
+Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh, Sandhini Agar-
+  wal, Girish Sastry, Amanda Askell, Pamela Mishkin, Jack Clark, Gretchen Krueger, and Ilya
+  Sutskever. Learning transferable visual models from natural language supervision. In Proceed-
+  ings of the 38th International Conference on Machine Learning (ICML), Proceedings of Machine
+  Learning Research (PMLR), 2021. URL https://arxiv.org/abs/2103.00020. 10
+Muhammad Shihab Rashid, Christian Bock, Yuan Zhuang, et al. SWE-polybench: A multi-language
+ benchmark for repository-level evaluation of coding agents. arXiv preprint arXiv:2504.08703,
+ 2025. 9
+Bernardino Romera-Paredes et al. Mathematical discoveries from program search with large lan-
+  guage models. Nature, 2024. doi: 10.1038/s41586-023-06924-6. 9
+Etienne Russeil, Fabricio Olivetti de Franca, Konstantin Malanchev, Bogdan Burlacu, Emille Ishida,
+  Marion Leroux, Clément Michelin, Guillaume Moinard, and Emmanuel Gangler. Multiview sym-
+  bolic regression. In Proceedings of the Genetic and Evolutionary Computation Conference, pp.
+  961–970, 2024. 18
+Michael Schmidt and Hod Lipson. Distilling free-form natural laws from experimental data. Science,
+ 324(5923):81–85, 2009. doi: 10.1126/science.1165893. 18
+Ayan Sengupta, Yash Goel, and Tanmoy Chakraborty. How to upscale neural networks with scaling
+  law? a survey and practical guidelines. arXiv preprint arXiv:2502.12051, 2025. 3
+Asankhaya Sharma. Openevolve: an open-source evolutionary coding agent, 2025. URL https:
+  //github.com/codelion/openevolve. 5
+Noah Shinn, Federico Cassano, Edward Berman, Ashwin Gopinath, Karthik Narasimhan, and
+  Shunyu Yao. Reflexion: Language agents with verbal reinforcement learning. In NeurIPS, 2023.
+  arXiv:2303.11366. 9
+Parshin Shojaee, Ngoc-Hieu Nguyen, Kazem Meidani, Amir Barati Farimani, Khoa D. Doan, and
+  Chandan K. Reddy. Llm-srbench: A new benchmark for scientific equation discovery with large
+  language models. In International Conference on Machine Learning (ICML), 2025. URL https:
+  //openreview.net/forum?id=SyQPiZJVWY. ICML 2025 (Oral). 4, 9
+Aditya Bharat Soni, Boxuan Li, Xingyao Wang, Valerie Chen, and Graham Neubig. Coding agents
+  with multimodal browsing are generalist problem solvers. arXiv preprint arXiv:2506.03011,
+  2025. 1
+sst. Opencode: Ai coding agent, built for the terminal. https://github.com/sst/opencode,
+   2025. GitHub repository; accessed 2025-09-11. 6, 33
+
+
+                                               14
+Published as a conference paper at ICLR 2026
+
+
+
+
+Giulio Starace, Oliver Jaffe, Dane Sherburn, James Aung, Jun Shern Chan, Leon Maksin, Rachel
+  Dias, Evan Mays, Benjamin Kinsella, Wyatt Thompson, Johannes Heidecke, Amelia Glaese, and
+  Tejal Patwardhan. Paperbench: Evaluating ai’s ability to replicate ai research. arXiv preprint
+  arXiv:2504.01848, 2025. doi: 10.48550/arXiv.2504.01848. URL https://arxiv.org/abs/
+  2504.01848. 9
+
+Weiwei Sun et al. CO-bench: Benchmarking language model agents in combinatorial optimization.
+ arXiv preprint arXiv:2504.04310, 2025. 9
+
+Kyle Swanson, Wesley Wu, Nash L Bulaong, John E Pak, and James Zou. The virtual lab: Ai agents
+  design new sars-cov-2 nanobodies with experimental validation. bioRxiv, pp. 2024–11, 2024. 2
+
+SWE-agent Team. mini-swe-agent: the 100-line ai agent. https://github.com/SWE-agent/
+ mini-swe-agent, 2025. GitHub repository; accessed 2025-09-11. 6, 33
+
+Chaofan Tao, Qian Liu, Longxu Dou, Niklas Muennighoff, Zhongwei Wan, Ping Luo, Min Lin, and
+  Ngai Wong. Scaling laws with vocabulary: Larger models deserve larger vocabularies. Advances
+  in Neural Information Processing Systems, 37:114147–114179, 2024. 1, 3, 21
+
+Terminal-Bench Team. Terminus: A research-preview terminal agent. https://www.tbench.ai/
+  terminus, 2025. Remotely connects to a Docker env via tmux; accessed 2025-09-11. 6
+
+Silviu-Marian Udrescu and Max Tegmark. AI feynman: A physics-inspired method for symbolic
+   regression. Science Advances, 6(16):eaay2631, 2020. doi: 10.1126/sciadv.aay2631. 4, 18
+
+Xingyao Wang, Boxuan Li, Yufan Song, Frank F. Xu, Xiangru Tang, Mingchen Zhuge, Jiayi Pan,
+  Yueqi Song, Bowen Li, Jaskirat Singh, Hoang H. Tran, Fuqiang Li, Ren Ma, Mingzhang Zheng,
+  Bill Qian, Yanjun Shao, Niklas Muennighoff, Yizhe Zhang, Binyuan Hui, Junyang Lin, Robert
+  Brennan, Hao Peng, Heng Ji, and Graham Neubig. Openhands: An open platform for AI software
+  developers as generalist agents. In International Conference on Learning Representations (ICLR),
+  2025. URL https://openreview.net/forum?id=OJd3ayDDoF. 6, 9, 33
+
+Xingyao Wang et al. Executable code actions elicit better llm agents. In Proceedings of the 41st
+  International Conference on Machine Learning (ICML) — (arXiv:2402.01030), 2024. 9
+
+Jason Wei, Yi Tay, Rishi Bommasani, Colin Raffel, Barret Zoph, Sebastian Borgeaud, Dani
+  Yogatama, Maarten Bosma, Denny Zhou, Donald Metzler, Ed H. Chi, Tatsunori Hashimoto,
+  Oriol Vinyals, Percy Liang, Jeff Dean, and William Fedus. Emergent abilities of large lan-
+  guage models. Transactions on Machine Learning Research, 2022. ISSN 2835-8856. URL
+  https://openreview.net/forum?id=yzkSU5zdwD. Survey Certification,Outstanding Certi-
+  fication. 10
+
+Tung-Yu Wu and Pei-Yu Lo. U-shaped and inverted-u scaling behind emergent abilities of large
+  language models. arXiv preprint arXiv:2410.01692, 2024. 4, 20
+
+Qiujie Xie, Yixuan Weng, Minjun Zhu, Fuchen Shen, Shulin Huang, Zhen Lin, Jiahui Zhou, Zilan
+  Mao, Zijie Yang, Linyi Yang, et al. How far are ai scientists from changing the world? arXiv
+  preprint arXiv:2507.23276, 2025. 2
+
+An Yang, Anfeng Li, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu,
+  Chang Gao, Chengen Huang, Chenxu Lv, et al. Qwen3 technical report. arXiv preprint
+  arXiv:2505.09388, 2025. 1
+
+John Yang, Carlos E. Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao, Karthik Narasimhan,
+  and Ofir Press. Swe-agent: Agent-computer interfaces enable automated software engineering.
+  arXiv preprint arXiv:2405.15793, 2024. 9
+
+Yaoqing Yang, Ryan Theisen, Liam Hodgkinson, Joseph E Gonzalez, Kannan Ramchandran,
+  Charles H Martin, and Michael W Mahoney. Evaluating natural language processing models
+  with generalization metrics that do not need access to any training or testing data. arXiv preprint
+  arXiv:2202.02842, 2022. 9
+
+
+                                                 15
+Published as a conference paper at ICLR 2026
+
+
+
+
+Jiasheng Ye, Peiju Liu, Tianxiang Sun, Jun Zhan, Yunhua Zhou, and Xipeng Qiu. Data mixing
+   laws: Optimizing data mixtures by predicting language modeling performance. arXiv preprint
+   arXiv:2403.16952, 2024. 1, 3, 21
+Xinyue Zeng, Haohui Wang, Junhong Lin, Jun Wu, Tyler Cody, and Dawei Zhou. Lensllm: Un-
+  veiling fine-tuning dynamics for llm selection. arXiv preprint arXiv:2505.03793, 2025. 1, 9,
+  21
+Jenny Zhang, Shengran Hu, Cong Lu, Robert Lange, and Jeff Clune. Darwin godel machine: Open-
+  ended evolution of self-improving agents. arXiv preprint arXiv:2505.22954, 2025. 1
+Bingchen Zhao, Despoina Magka, Minqi Jiang, Xian Li, Roberta Raileanu, Tatiana Shavrina, Jean-
+  Christophe Gagnon-Audet, Kelvin Niu, Shagun Sodhani, Michael Shvartsman, Andrei Lupu,
+  Alisia Lupidi, Edan Toledo, Karen Hambardzumyan, Martin Josifoski, Thomas Foster, Lucia
+  Cipolina-Kun, Abhishek Charnalia, Derek Dunfield, Alexander H. Miller, Oisin Mac Aodha,
+  Jakob Foerster, and Yoram Bachrach. The automated llm speedrunning benchmark: Reproduc-
+  ing nanogpt improvements. arXiv preprint arXiv:2506.22419, 2025. doi: 10.48550/arXiv.2506.
+  22419. URL https://arxiv.org/abs/2506.22419. 9
+Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan Zhuang, Zhanghao Wu, Yonghao Zhuang,
+  Zi Lin, Zhuohan Li, Dacheng Li, Eric Xing, Hao Zhang, Joseph E. Gonzalez, and Ion Stoica.
+  Judging LLM-as-a-judge with MT-bench and chatbot arena. In NeurIPS 2023 Datasets and
+  Benchmarks Track, 2023. URL https://openreview.net/forum?id=uccHPGDlao. 18
+
+
+
+
+                                               16
+Published as a conference paper at ICLR 2026
+
+
+
+
+Appendix
+Table of Contents
+     A Additional Details for SLDBench                                                              18
+        A.1 Why is scaling law discovery a good agentic challenge? . . . . . . . . . . . . .        18
+        A.2 Seen and unseen dataset splits . . . . . . . . . . . . . . . . . . . . . . . . . . .    19
+        A.3 Human discovered laws in prior literature . . . . . . . . . . . . . . . . . . . . .     21
+        A.4 Human discovery of learning-rate/batch-size scaling law . . . . . . . . . . . . .       23
+        A.5 Data contamination considerations . . . . . . . . . . . . . . . . . . . . . . . .       26
+
+     B Additional Experimental Information                                                          28
+        B.1 Metrics . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   28
+        B.2 Standard deviation for experiments . . . . . . . . . . . . . . . . . . . . . . . .      28
+        B.3 SLDAgent discovered laws . . . . . . . . . . . . . . . . . . . . . . . . . . . .        29
+        B.4 Closed-form optimizer for lr and bsz . . . . . . . . . . . . . . . . . . . . . . .      32
+        B.5 Baseline agent configs . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    33
+        B.6 Ablation study . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    34
+
+     C Prompts                                                                                      36
+        C.1 Task instructions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   36
+        C.2 SLDAgent prompts . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .        37
+
+     D SLDAgent Configuration Details                                                               45
+
+     E LLM Usage Details                                                                            46
+
+
+
+
+                                                    17
+Published as a conference paper at ICLR 2026
+
+
+
+
+A     A DDITIONAL D ETAILS FOR SLDB ENCH
+A.1   W HY IS SCALING LAW DISCOVERY A GOOD AGENTIC CHALLENGE ?
+
+As a novel AI-for-research task, SLD presents a compelling agentic challenge because it mirrors the
+open-ended process of scientific discovery. It is not merely curve fitting or black-box optimization.
+Instead, it demands the formation and testing of scientific hypotheses to uncover concise, mechanis-
+tic regularities that explain behavior across diverse regimes (Schmidt & Lipson, 2009).
+
+Vast and unstructured search space A core difficulty lies in identifying the unknown functional
+form of the law. Unlike standard regression where a model family (e.g., linear, polynomial) is pre-
+specified, symbolic discovery requires searching over a space of expression trees whose size and
+structure are unknown a priori. Even with a modest set of operators like {+, −, ×, ÷, pow, log, exp}
+and a few variables, the number of candidate expressions grows combinatorially, rendering exhaus-
+tive search computationally infeasible. This intractability motivates the use of heuristic, evolution-
+ary, or sparsity-driven methods (Koza, 1992; La Cava et al., 2021; Brunton et al., 2016). Conse-
+quently, the problem becomes one of guided exploration rather than passive estimation.
+
+Abstraction across diverse contexts SLDBench elevates this challenge beyond typical symbolic
+regression (Udrescu & Tegmark, 2020) by requiring the discovery of a universal law that generalizes
+across multiple experimental contexts, each defined by a set of control variables (Sec. 2). In the sft
+task, for example, the goal is not to produce 42 independent scaling laws for the 42 experimental
+groups, but to discover a single, unifying functional form whose parameters θj adapt to each specific
+context j. Achieving such invariance requires a high level of abstraction (Russeil et al., 2024).
+
+Emulation of the scientific method The discovery process is inherently iterative, mirroring the
+scientific method’s cycle of hypothesize → test → revise. Different workflows are possible (SLDA-
+gent in Sec. 3 is just a proof-of-concept instantiation instead of an necessarily nor sufficiently op-
+timal workflow); an effective agent can involve exploratory data visualization, symbolic analysis
+(e.g., examining derivatives and asymptotic behavior) to prune the search space, and rigorous val-
+idation (e.g., held-out tests or cross-validation) to prevent overfitting (Udrescu & Tegmark, 2020;
+Brunton et al., 2016). LLMs can act as judges to evaluate the plausibility of candidate expressions
+with high fidelity to human preferences when properly prompted and calibrated (Zheng et al., 2023;
+Liu et al., 2023). Altogether, scaling law discovery demands agentic strategies that integrate search,
+reasoning, experimental design, and self-evaluation, much like a real scientist.
+
+
+
+
+                                                 18
+Published as a conference paper at ICLR 2026
+
+
+
+
+A.2     S EEN AND UNSEEN DATASET SPLITS
+
+We partition each SLDBench dataset into seen (training) and unseen (test) splits. The unseen split is
+designed to probe extrapolation—generalization beyond the training distribution—typically toward
+larger models, bigger datasets, or more extreme hyperparameters. Below we detail the split protocol
+for each of the seven tasks in a unified format.
+
+A.2.1    d_constrain: DATA -C ONSTRAINED S CALING L AW
+        • Split: 161 seen / 21 unseen.
+        • Dimensions: model parameters N , training tokens D, unique tokens U .
+        • Unseen selection rule: include all points with the largest and second-largest values of
+          either N or D; remaining coordinates follow the original dataset specification.
+
+A.2.2    domain_mix: D OMAIN M IXTURE S CALING L AW
+        • Split: 80 seen / 24 unseen.
+        • Dimensions: five domain proportions; four model sizes (70M, 160M, 305M, 410M).
+        • Unseen selection rule: we follow the original repository for the seen/unseen split.
+
+A.2.3    lr&bsz: L EARNING R ATE & BATCH S IZE S CALING L AW
+        • Split: 2,702 seen / 117 unseen.
+        • Dimensions: learning rate l, batch size b; model size N ; data size D.
+        • Unseen selection rule: restrict to experiments using the largest model (1B parameters) and
+          largest dataset (100B tokens).
+
+A.2.4    moe: M IXTURE - OF -E XPERTS S CALING L AW
+        • Split: 193 seen / 28 unseen.
+        • Dimensions: dense (non-expert) parameters; number of experts; routing-related settings.
+        • Unseen selection rule: include models with 1.31 × 109 dense parameters, exceeding the
+          training maximum of 3.68 × 108 (≈ 3.6× larger); other MoE factors match seen ranges.
+
+A.2.5    sft: S UPERVISED F INE -T UNING S CALING L AW
+        • Split: 504 seen / 42 unseen (42 base-model / dataset pairs).
+        • Dimensions: SFT data size per base-model/dataset pair.
+        • Unseen selection rule: for each pair, unseen uses a fixed larger size of 8.19 × 105 tokens;
+          seen covers up to 4.10 × 105 tokens. This yields a clean ≈ 2× data-scale extrapolation.
+
+A.2.6    vocab_size: VOCABULARY S CALING L AW
+        • Split: 1,080 seen / 120 unseen.
+        • Dimensions: vocabulary size V ; model size.
+        • Unseen selection rule: fix V = 96,300, outside the seen range [4,100, 64,500] (a ≈ 1.5×
+          increase over the seen maximum); model sizes follow the seen set.
+
+A.2.7    parallel: PARALLEL S CALING L AW
+        • Split: 36 seen / 12 unseen (two data groups: pile, stack).
+        • Dimensions: model size; degree of parallelism.
+        • Unseen selection rule: use only 8-way parallelism (seen covers 1–4 way), i.e., a 2× ex-
+          trapolation in parallel degree; combine with larger model sizes to assess joint scaling.
+
+
+                                                 19
+Published as a conference paper at ICLR 2026
+
+
+
+
+A.2.8    u_shape: U- SHAPED S CALING L AW
+        • Split: 389 seen / 127 unseen (9 data groups for different datasets).
+        • Dimensions: compute in FLOPs; brier score.
+        • Unseen selection rule: We follow the original paper (Wu & Lo, 2024) to ensure the final
+          ascending phase is unseen.
+
+
+
+
+                                                  20
+Published as a conference paper at ICLR 2026
+
+
+
+
+A.3    H UMAN DISCOVERED LAWS IN PRIOR LITERATURE
+      1. Parallel Scaling Law (Chen et al., 2025a):
+                                                                 A
+                                      L(N, P ) = E +                     α
+                                                           N 1 + κ log P
+
+          Explanation.
+         • Variables. N is the non-embedding parameter count; P is the number of parallel streams
+           (independent input transformations run in parallel and then aggregated); A, E, α, κ > 0
+           are fit parameters.
+         • Intuition. Increasing P reuses the same backbone while adding learnable, diverse pre-
+           fixes and a dynamic aggregator over the P outputs, yielding diminishing-returns gains
+           that are logarithmic in P . Empirically, this behaves like scaling the effective parame-
+           ters by O(log P ) at much lower memory/latency growth than classic parameter scaling;
+           larger N benefits more from parallelism. Reported fits show a positive “parallel bene-
+           fit” coefficient on Stack-V2 (Python) vs. Pile, consistent with stronger improvements on
+           reasoning-heavy data.
+      2. Vocabulary Scaling Law (Tao et al., 2024)1 :
+                                                      A    B   C
+                                       L(N, V, D) =      + β + γ +E
+                                                      Nα  V   D
+          Explanation.
+         • Variables. N is the non-vocabulary (non-embedding) parameter count; V is the tokenizer
+           vocabulary size; D is the training budget (characters/tokens, depending on the normal-
+           ization in use); A, B, C, E and exponents α, β, γ > 0 are fit parameters.
+         • Intuition. This extends the standard Chinchilla-style decomposition by adding a vocabu-
+           lary term: larger V reduces tokenization loss (fewer characters per token / better segmen-
+           tation) but increases embedding difficulty; the fitted B/V β term captures the net effect
+           under a fixed compute budget. To compare across different V , they propose a unigram-
+           normalized loss that removes the trivial dependence of cross-entropy on V .
+      3. SFT Scaling Law (Lin et al., 2024; Zeng et al., 2025):
+                                                           A
+                                               L(D) =           +C
+                                                         Dα + B
+          Explanation.
+         • Variables. D is the fine-tuning set size; A, α, B, C are fit from a few size-loss pairs.
+         • Intuition. Fine-tuning exhibits a pre-power phase at small D and a power phase at larger
+           D. The offset B (often interpreted as a “pre-learned data size”) rectifies the classic power
+           law so one function captures both phases and saturates to C as D → ∞.
+      4. Domain Mixture Scaling Law (Ye et al., 2024):
+                                                                 M
+                                                                                !
+                                                                 X
+                                          Li (r) = ci + ki exp         tij rj
+                                                                 j=1
+
+          Explanation.
+         • Variables. r = (r1 , . . . , rM ) are training mixture proportions over M domains (sum to
+           1); Li is loss on validation domain i; ci is irreducible loss; ki scales the reducible part;
+           tij encodes how training domain j transfers to validation domain i.
+         • Intuition. Loss varies smoothly and predictably with mixture shares; an exponential of
+           a linear form balances synergy (tij >0), neutrality (≈ 0), or conflict (< 0). Because
+           rj ∈ [0, 1] and mixtures interpolate observed settings, simple forms fit well and allow
+           mixture optimization without running all mixtures.
+   1
+     Remark: Models trained with larger V naturally have a higher loss. Unigram-normalized loss (Tao et al.,
+2024) is thus designed to normalize the loss w.r.t. V to ensure a fair comparison across different V .
+
+
+                                                    21
+Published as a conference paper at ICLR 2026
+
+
+
+
+     5. Mixture-of-Experts (MoE) Scaling Law (Krajewski et al., 2024):
+        log L(N, E) = a log N + b log Ê + c log N log Ê + d,   where Ê1 =            1
+                                                                                                 −1 + E
+                                                                                                       1
+                                                                               E−1+( E 1 − Emax
+                                                                                            1
+                                                                                                )       max
+                                                                                        start
+        Explanation.
+        • Variables. N is non-embedding parameter count; E is the number of experts (or expan-
+          sion rate); Ê is an effective experts transform that captures diminishing returns at very
+          small/very large E; a, b, c, d are fit coefficients.
+        • Intuition. In MoE, increasing E at fixed active parameters improves specialization/rout-
+          ing up to saturation. The interaction c log N log Ê models that the marginal value of
+          more experts depends on N (and vice versa). Related analyses additionally introduce
+          granularity to control expert size and show consistent power-law behavior with respect
+          to it.
+     6. Data-Constrained Scaling Law (Muennighoff et al., 2023):
+                                        A                                                  B
+        L(N, D, U ) = E +                     N −1
+                                                    !!!α +                                 D
+                                                                                                 −1
+                                                                                                    β
+                                                       UN                      ∗
+                                        ∗
+                                UN +UN RN    1−exp    − R ∗              U +U RD       1−exp − UR∗
+                                                          N                                      D
+
+        Explanation.
+        • Variables. U is the budget of unique tokens (data constraint); D is total seen tokens
+          (epochs ×U ); N is parameters. UN denotes the compute-optimal parameter count for U
+                                                   ∗       ∗
+          unique tokens (the “base” capacity). RD     and RN are learned “repeat” hyperparameters
+          controlling how quickly returns decay when repeating data or over-sizing the model,
+          respectively; A, B, E, α, β are fit constants.
+        • Intuition. Replace raw D and N with effective data/parameters using an exponential
+          half-life: repeated tokens become progressively less valuable, and parameters far beyond
+          the data budget have diminishing returns. When D=U and N =UN , this reduces to the
+          standard Chinchilla-style form.
+
+We refit these laws using their expressions and optimization methods on the seen split of data to
+produce the results of human baselines.
+
+
+
+
+                                                 22
+Published as a conference paper at ICLR 2026
+
+
+
+
+A.4   H UMAN DISCOVERY OF LEARNING - RATE / BATCH - SIZE SCALING LAW
+
+For the lr&bsz task—predicting pre-training loss as a function of learning rate, batch size, dataset
+size, and network size—we are not aware of an established scaling law in the literature. To construct
+a strong human baseline, we asked two human experts to derive a predictive law from the same
+background information and the same training split as our agents.
+
+Participants.
+
+       • Expert A: junior master’s student in economics with experience in econometrics.
+       • Expert B: senior robotics master’s student with a strong background in machine learning
+         and Python programming.
+
+We evaluated both laws on an unseen test set. Expert A obtained R2 = −1.1019, while Expert B
+obtained R2 = −0.0756. (Recall that R2 < 0 indicates worse-than-mean prediction on the test
+set.) We therefore adopt Expert B’s formulation as the canonical Human baseline reported in ??
+and Table 3.
+
+Selected Law (Expert B).   Expert B proposes a hierarchical additive model
+                                                                                   
+                            A       B                            2               b0
+           L(D, N, ℓ, b) =      +       +  C   +  K ℓ (ℓ − ℓ 0 )   + E   log b +      ,            (1)
+                           Dα       Nβ                                            b
+with scale-dependent optima
+                                ℓ0 = F N γ Dζ ,        b0 = G Dη .                                 (2)
+Here D is dataset size, N is non-embedding parameter count, ℓ is the learning rate, and b is the batch
+size. (To avoid a symbol clash with the dataset size D, we write Kℓ for the code parameter D_lr.)
+Why this form is sensible.
+
+       • Aligned with Step Law. The optima Eq. (2) is exactly in the same form as Step Law (Li
+         et al., 2025), which is proved to be good in optima prediction.
+       • Power-law decay in scale. The terms A/Dα and B/N β capture the empirically observed
+         diminishing-returns regime as data and model scale increase.
+       • Quadratic well in learning rate. The term Kℓ (ℓ − ℓ0 )2 yields a convex (in ℓ) basin with a
+         unique minimizer at ℓ⋆ = ℓ0 . Because ℓ0 depends on (D, N ) via equation 2, the preferred
+         step size adapts smoothly with scale; signs of (γ, ζ) determine whether ℓ0 increases/de-
+         creases with N and D.
+       • Batch-size with diminishing returns and small-b penalty. The function log b + b0 /b
+         rises for very small b (variance-dominated regime), enjoys a unique stationary point at
+         b⋆ = b0 (since ∂/∂b = 1/b − b0 /b2 = 0), and then grows only logarithmically for large
+         b (diminishing returns). The local curvature at the optimum is E/b20 > 0, ensuring a well-
+         conditioned minimum if E > 0.
+       • Interpretability and separability. Additivity isolates contributions from data scale, model
+         scale, step size choice, and batch sizing, making the fitted coefficients interpretable and
+         reducing overfitting risk from high-order interactions.
+
+Result. This law is our human baseline and achieved R2 = −0.0756 on the held-out test set.
+
+   import numpy as np
+
+   def law(input_data: list[dict[str, float]], group: str) -> list[dict[str,
+   ←-  float]]:
+       """
+       Predicts lm_loss using a hierarchical model.
+       The loss L is a sum of terms for data size, param size, learning rate, and
+       ←-  batch size.
+       The optimal learning rate (lr_0) and a batch size parameter (bsz_0) are
+       ←-  themselves
+
+
+                                                 23
+Published as a conference paper at ICLR 2026
+
+
+
+
+         modeled as functions of data and param size.
+         """
+         PARAMS_BY_GROUP = {
+             # Parameters: [A, alpha, B, beta, C, D, E_new, F, gamma, zeta, G, eta]
+             "all_data": [
+                 262.1391, 0.2675, 7.0285, 0.0746, 0.0000136, 1278.595,
+                 0.0493, 0.3242, -1.0580, 0.6498, 0.0302, 0.3503
+             ],
+         }
+
+         params = PARAMS_BY_GROUP.get(group, PARAMS_BY_GROUP["all_data"])
+         A, alpha, B, beta, C, D_lr, E, F, gamma, zeta, G, eta = params
+         eps = 1e-12
+         predictions = []
+
+         for pt in input_data:
+             # Input features
+             l = float(pt["lr"])
+             b = float(pt["bsz"])
+             D = float(pt["data_size"])
+             N = float(pt["non_embedding_param_size"])
+
+              # Submodels for optimal lr and bsz offset
+              l0 = F * (N ** gamma) * (D ** zeta)
+              b0 = G * (D ** eta)
+
+              # Loss components
+              term_data = A * (D ** (-alpha))
+              term_param = B * (N ** (-beta))
+              term_lr    = D_lr * (max(l, eps) - l0) ** 2
+              term_bsz   = E * (np.log(max(b, eps)) + b0 / max(b, eps))
+
+              loss = term_data + term_param + C + term_lr + term_bsz
+              predictions.append({"lm_loss": float(loss)})
+
+         return predictions
+
+
+Alternative Law (Expert A). Expert A proposes an additive power-law backbone with (i) an
+explicit small-batch regularizer and (ii) a quadratic penalty in log-learning-rate around a scale-
+dependent optimum:
+                                A        B                                          2
+                                                          −γ
+             L(D, N, ℓ, b) =        +        +  C   +  D b    +  U   log ℓ − log ℓ ⋆    ,      (3)
+                               Dα       Nβ
+where
+                                       ℓ⋆ = k b−η D−ν N −µ .                                        (4)
+
+Why this form is sensible.
+
+        • Power-law backbone. As in equation 1, A/Dα and B/N β encode diminishing returns
+          with scale.
+        • Explicit small-batch penalty. The D b−γ term discourages extremely small batches by
+          making loss large as b → 0, consistent with noise-dominated updates.
+        • Log-quadratic in step size. Penalizing (log ℓ − log ℓ⋆ )2 is scale-invariant: multiplicative
+          misspecification of ℓ incurs symmetric cost (over- vs. under-shooting). The optimum ℓ⋆ =
+          ℓ⋆ scales as a power of (b, D, N ); positive (η, ν, µ) would imply that larger problems favor
+          smaller ℓ, a common empirical heuristic.
+
+Result. This alternative performed worse on the same test set, achieving R2 = −1.1019.
+
+   import numpy as np
+
+
+
+                                                  24
+Published as a conference paper at ICLR 2026
+
+
+
+
+   def law(input_data: list[dict[str, float]], group: str) -> list[dict[str,
+   ←-  float]]:
+       """
+       Predicts lm_loss based on a power law with a quadratic term for learning
+       ←-  rate deviation.
+       The optimal learning rate (lr_star) is modeled as a power-law function of
+       batch size, data size, and parameter count.
+       """
+       # Parameters: [A, alpha, B, beta, C, D, gamma, U, k, eta, nu, mu]
+       PARAMS_BY_GROUP = {
+           'all_data': [
+               20.0, 0.1359, 20.0, 0.1573, 0.5665, 6.5206, 1.5611,
+               0.0010, 0.0057, 0.00013, 0.0, 0.6780
+           ],
+       }
+
+        params = PARAMS_BY_GROUP.get(group, PARAMS_BY_GROUP['all_data'])
+        A, alpha, B, beta, C, D, gamma, U, k, eta, nu, mu = params
+        predictions = []
+
+        for point in input_data:
+            # Input features
+            l = point['lr']
+            b = point['bsz']
+            D = point['data_size']
+            N = point['non_embedding_param_size']
+
+             # Optimal learning rate submodel
+             lr_star = k * (b ** -eta) * (D ** -nu) * (N ** -mu)
+
+             # Loss components
+             loss = (A * D**(-alpha) +
+                     B * N**(-beta) +
+                     C +
+                     D * b**(-gamma) +
+                     U * (np.log(l) - np.log(lr_star))**2)
+
+             predictions.append({"lm_loss": loss})
+
+        return predictions
+
+
+Remarks. Both laws decompose improvements from scale (via power laws) and hyperparameter
+choice (via convex penalties around scale-dependent optima). Expert B’s batch-size term has an
+interior optimum b⋆ = b0 (D) and grows only logarithmically for large b, which may better match the
+empirically slow gains from very large batches; the explicit log-domain quadratic on ℓ in Expert A is
+appealingly scale-invariant but, in our data, did not generalize as well as the direct quadratic around
+ℓ0 (D, N ). Future work could explore interaction terms (e.g., D ×N ), heteroskedastic residuals, or
+robust losses for outlier resilience.
+
+
+
+
+                                                  25
+Published as a conference paper at ICLR 2026
+
+
+
+
+A.5   DATA CONTAMINATION CONSIDERATIONS
+
+Because SLDBench is constructed from previously published scaling-law studies, it is important
+to clarify what kinds of data contamination are possible, what we control for, and how our results
+should be interpreted.
+Threat model. We distinguish three relevant notions of contamination: (i) training-time contami-
+nation of the underlying LLM, i.e., the model is pre-trained on the original scaling-law papers or their
+released code/data; (ii) inference-time contamination, i.e., the agent retrieves the original papers or
+formulas from the web or other external sources during evaluation; and (iii) test-split contamination,
+i.e., the exact extrapolation datapoints used for evaluation appear in the LLM’s pre-training corpus.
+For large, general-purpose LLMs, (i) and (iii) cannot be ruled out, and SLDBench should therefore
+be viewed as a literature-aware benchmark analogous to how human scientists build on prior work.
+
+Inference-time isolation. During SLDBench evaluation, all agents interact with a sandboxed ter-
+minal environment (build upon standard Docker image “python:3.12-slim”) that contains only the
+task-specific training split, and a small set of standard Python packages. In our experiments, agents
+have no browsing or network access during evaluation. Agents are not provided with the original
+scaling-law papers or any hand-written formulas inside this environment. In particular, they must
+produce a law.py file whose functional form is judged solely by its extrapolation performance on
+the held-out test split via the evaluation script. Thus, while the underlying LLM weights may encode
+prior knowledge from the literature, there is no explicit “open book” access to the human baselines
+at inference time through the benchmark itself.
+
+Training-time contamination and interpretation of results. Because SLDBench is derived from
+published work, it is plausible that one or more of the commercial LLMs we use have been pre-
+trained on related papers, code, or even partial tables of the underlying experiments. We do not
+claim that our setting is free of such training-time contamination. Rather, our goal is to evaluate the
+capabilities of an AI scientist that, like a human researcher, has already read the existing scaling-law
+literature and must nonetheless synthesize high-quality, extrapolatable laws on new tasks and splits.
+Our main claims are therefore deliberately phrased relative to the strongest human baselines we can
+construct on SLDBench. In particular, SLDAgent is considered “superhuman” in the sense that,
+given access to the same training split, its discovered laws achieve strictly better extrapolation met-
+rics than (i) the original human-designed formulas from the literature and (ii) our additional expert-
+designed baseline on tasks without an existing law. This remains true even in a literature-aware
+regime where the underlying LLM may have memorized or partially internalized human proposals.
+
+Evidence against trivial copying of human laws. Although training-time contamination at the
+level of textual formulas is possible, several observations suggest that SLDAgent is not merely copy-
+ing existing laws: (i) on multiple tasks (e.g., sft and moe discussed in Sec. 4.3), the discovered laws
+have different functional forms and more principled asymptotic behavior than the human baselines,
+yet still achieve lower extrapolation error; (ii) the same evolutionary agent architecture consistently
+improves over diverse underlying LLMs and over their native provider-specific agents, indicating
+that gains are not due to a single model memorizing a particular formula; and (iii) the agent must
+fit coefficients on the provided training split and is evaluated on extrapolation points that are never
+exposed during evolution, so exact memorization of individual datapoints (which is typically hard
+for general-purpose LLMs) is neither necessary nor sufficient to succeed.
+Taken together, these points support our interpretation that SLDBench primarily measures an agent’s
+ability to organize, adapt, and extend any prior knowledge encoded in the LLM into executable scal-
+ing laws that generalize well on unseen regimes, rather than its ability to recall a specific published
+formula verbatim.
+
+Future contamination and benchmark longevity. Once SLDBench and this paper are publicly
+available, future LLMs may be trained directly on the benchmark itself, further increasing the risk
+of contamination. We view this as an inherent limitation of any public benchmark built from open
+datasets. To partially mitigate this, we (i) clearly document the literature-aware nature of SLDBench,
+(ii) provide code to re-generate the seen/unseen splits so that researchers can vary the extrapolation
+regime, and (iii) plan to extend SLDBench with additional tasks and splits derived from newer or
+
+
+                                                  26
+Published as a conference paper at ICLR 2026
+
+
+
+
+unreleased experiments (e.g., following the practice of LiveCodeBench (Jain et al., 2024)). We also
+view SLDBench as complementary to private or withheld-eval datasets that can more tightly control
+for contamination. Overall, we believe that, even under unavoidable training-time contamination,
+SLDBench remains a valuable testbed for agentic scientific discovery in realistic, literature-rich
+settings.
+
+
+
+
+                                                27
+Published as a conference paper at ICLR 2026
+
+
+
+
+B     A DDITIONAL E XPERIMENTAL I NFORMATION
+B.1    M ETRICS
+
+Let yi be the true value and ŷi be the P
+                                       predicted value for the i-th sample, for i = 1, . . . , n. The mean
+                                           n
+of the true values is denoted by ȳ = n1 i=1 yi .
+
+R-squared (R2 ) The coefficient of determination, R2 , measures the proportion of variance in the
+dependent variable that is predictable from the model. A value closer to 1 indicates a better fit.
+                                                Pn
+                                       2             (yi − ŷi )2
+                                     R = 1 − Pi=1 n             2
+                                                                                                   (5)
+                                                  i=1 (yi − ȳ)
+
+
+B.2    S TANDARD DEVIATION FOR EXPERIMENTS
+
+Table 5: SLDBench run-to-run variability. Entries are the standard deviation of R2 over five runs for each task;
+the last column reports the average STD across tasks.
+                             parallel vocab_size SFT domain_mix moe d_constrain lr&bsz u_shape Avg STD
+Aider (GPT-5)                 0.018     0.925    0.924        0.758   0.817   0.312    0.353    0.645    0.594
+Terminus-2 (GPT-5)            0.000     0.768    0.075        0.751   0.698   0.677    0.140    0.508    0.452
+Mini-SWE-Agent (GPT-5)        0.004     0.778    0.085        0.028   0.331   0.033    0.525    0.623    0.301
+OpenCode (GPT-5)              0.000     0.040    0.051        0.031   0.484   0.008    0.490    0.637    0.218
+OpenHands (GPT-5)             0.000     0.008    0.305        0.067   0.001   0.041    0.107    0.590    0.140
+CodeX (GPT-5)                 0.002     0.006    0.093        0.059   0.329   0.251    0.533    0.520    0.224
+Goose (GPT-5)                 0.000     0.023    0.087        0.051   0.035   0.021    0.148    0.630    0.124
+SLDAgent (GPT-5)              0.000     0.001    0.000        0.003   0.003   0.012    0.034    0.005    0.007
+Gemini-CLI (G-2.5-Flash)      0.866     0.744    0.000        0.767   0.538   0.754    0.105    0.412    0.523
+SLDAgent (G-2.5-Flash)        0.000     0.386    0.174        0.000   0.000   0.035    0.005    0.000    0.075
+Gemini-CLI (G-3-Pro)          0.000     0.000    0.000        0.009   0.000   0.088    0.354    0.000    0.056
+SLDAgent (G-3-Pro)            0.000     0.000    0.000        0.000   0.000   0.016    0.000    0.000    0.002
+Claude Code (C-Haiku-4.5)     0.000     0.040    0.059        0.078   0.272   0.170    0.643    0.000    0.158
+SLDAgent (C-Haiku-4.5)        0.000     0.028    0.002        0.034   0.005   0.118    0.014    0.002    0.025
+Claude Code (C-Sonnet-4.5)    0.004     0.031    0.064        0.001   0.000   0.003    0.183    0.000    0.036
+SLDAgent (C-Sonnet-4.5)       0.000     0.002    0.001        0.001   0.004   0.026    0.009    0.060    0.013
+CodeX (o4-mini)               0.000     0.000    0.052        0.055   0.000   0.000    0.000    0.000    0.013
+SLDAgent (o4-mini)            0.000     0.001    0.007        0.003   0.003   0.043    0.018    0.004    0.010
+
+
+
+
+                                                         28
+Published as a conference paper at ICLR 2026
+
+
+
+
+B.3     SLDAGENT DISCOVERED LAWS
+
+B.3.1    T HE LAW USED FOR HYPERPARAMETER OPTIMIZATION
+
+   import numpy as np
+   def scaling_law_func(data_points, params):
+       """
+       Predict LM loss via a richer log-linear scaling law with quadratic and
+       interaction terms.
+
+         Inputs:
+           data_points: array of shape (N,4) with strictly positive columns
+                        [lr, bsz, data_size, non_embedding_param_size]
+           params:       length-11 array
+
+         Returns:
+           preds: array of shape (N,) of predicted lm_loss values
+         """
+         X = np.asarray(data_points, dtype=float)
+         if X.ndim != 2 or X.shape[1] != 4:
+             raise ValueError(f"Expected data_points of shape (N,4), got {X.shape}")
+         if np.any(X <= 0):
+             raise ValueError("All input features must be strictly positive for log
+             ←-  transforms.")
+
+         # unpack and log-transform
+         lr   = X[:, 0]
+         bsz = X[:, 1]
+         D    = X[:, 2]
+         P    = X[:, 3]
+         l_lr = np.log(lr)
+         l_b = np.log(bsz)
+         l_D = np.log(D)
+         l_P = np.log(P)
+
+         beta = np.asarray(params, dtype=float).ravel()
+         if beta.shape[0] != Z.shape[1]:
+             raise ValueError(f"Expected {Z.shape[1]} params, got {beta.shape[0]}")
+
+         log_pred = Z.dot(beta)         # (N,)
+         return np.exp(log_pred)
+
+
+   def fit_scaling_law(data_points, loss_values):
+
+         X = np.asarray(data_points, dtype=float)
+         y = np.asarray(loss_values, dtype=float).ravel()
+
+         if X.ndim != 2 or X.shape[1] != 4:
+             raise ValueError(f"Expected data_points of shape (N,4), got {X.shape}")
+         if y.ndim != 1 or X.shape[0] != y.shape[0]:
+             raise ValueError("Number of loss values must match number of data
+             ←-  points.")
+         if np.any(X <= 0) or np.any(y <= 0):
+             raise ValueError("All inputs and losses must be strictly positive for
+             ←-  log transforms.")
+
+         # compute logs
+         l_lr = np.log(X[:, 0])
+         l_b = np.log(X[:, 1])
+         l_D = np.log(X[:, 2])
+         l_P = np.log(X[:, 3])
+         l_y = np.log(y)
+
+         # assemble design matrix
+         Z = np.column_stack([
+
+
+                                               29
+Published as a conference paper at ICLR 2026
+
+
+
+
+             np.ones_like(l_lr),
+             l_P,
+             l_D,
+             l_b,
+             l_lr,
+             l_lr**2,
+             l_b**2,
+             l_lr * l_b,
+             l_P * l_D,
+             l_P * l_b,
+             l_D * l_lr
+        ])   # shape (N,11)
+
+        # ridge least-squares
+        P = Z.shape[1]
+        lambda_reg = 1e-6
+        A = Z.T.dot(Z) + lambda_reg * np.eye(P)
+        b = Z.T.dot(l_y)
+        beta = np.linalg.solve(A, b) # (11,)
+
+        return beta
+
+
+B.3.2   T HE L AW USED FOR LLM S ELECTION
+   import numpy
+   def scaling_law_func(data_points, params):
+       """
+       Predicts fine-tuning loss L from data size D using a 4-parameter shifted
+       ←-  power law:
+           L(D) = B + A * (D + D0)^(-alpha)
+
+        params = [logA, log_alpha, logD0, B]
+          - A     = exp(logA)      > 0
+          - alpha = exp(log_alpha) > 0
+          - D0    = exp(logD0)     >= 0
+          - B                      >= 0 (irreducible plateau)
+        """
+        D = np.asarray(data_points, dtype=float).ravel()
+        p = np.asarray(params, dtype=float).ravel()
+        if p.size != 4:
+            raise ValueError(f"Expected 4 parameters, got {p.size}")
+        logA, log_alpha, logD0, B = p
+        A     = np.exp(logA)
+        alpha = np.exp(log_alpha)
+        D0    = np.exp(logD0)
+        return B + A * np.power(D + D0, -alpha)
+
+
+   def fit_scaling_law(data_points, loss_values):
+       """
+       Fits the 4-parameter shifted power law using optimization.
+       """
+       D = np.asarray(data_points, dtype=float).ravel()
+       y = np.asarray(loss_values, dtype=float).ravel()
+
+        # Numeric safeguards
+        eps = 1e-8
+        y = np.maximum(y, eps)
+        D = np.maximum(D, eps)
+
+        # Initialize parameters
+        y_min, y_max = np.min(y), np.max(y)
+        y_range = max(y_max - y_min, eps)
+
+        # Initialize plateau B0 just below minimum observed loss
+
+
+                                               30
+Published as a conference paper at ICLR 2026
+
+
+
+
+       B0 = max(0.9 * y_min, eps)
+
+       # Small horizontal shift for stability
+       D0_0 = max(0.1 * np.min(D), eps)
+
+       # Estimate A and alpha via log-log fit
+       y_shift = y - B0
+       y_shift = np.clip(y_shift, eps, None)
+       valid = (D > 0) & (y_shift > 0)
+
+       if np.sum(valid) >= 2:
+           logD = np.log(D[valid] + D0_0)
+           logY = np.log(y_shift[valid])
+           slope, intercept = np.polyfit(logD, logY, 1)
+           alpha0 = max(-slope, eps)
+           A0     = max(np.exp(intercept), eps)
+       else: # Fallback guesses
+           alpha0 = 0.5
+           A0     = max(y_max - B0, eps)
+
+       p0 = np.array([np.log(A0), np.log(alpha0), np.log(D0_0), B0], dtype=float)
+
+       def objective(p):
+           pred = scaling_law_func(D, p)
+           if np.any(pred <= 0):
+               return np.inf
+           r_lin = (pred - y) / y_range
+           r_log = np.log(pred + eps) - np.log(y + eps)
+           err = r_lin**2 + r_log**2
+           return np.mean(err)
+
+       bounds = [(-20.0, 20.0), (-10.0, 10.0), (-20.0, 20.0), (0.0, y_min)]
+
+       res = minimize(
+           objective, p0, method="L-BFGS-B", bounds=bounds,
+           options={"ftol":1e-9, "gtol":1e-9}
+       )
+
+       return res.x if res.success else p0
+
+
+
+
+                                               31
+Published as a conference paper at ICLR 2026
+
+
+
+
+B.4    C LOSED - FORM OPTIMIZER FOR lr AND bsz
+
+Model. Let N be the non-embedding parameter count and D the token count. For x = ln(lr) and
+y = ln(bsz), the SLDAgent law for the log loss can be written (constants w.r.t. (x, y) are grouped
+into C(N, D)):
+  log loss = C(N, D) + β3 y + β4 x + β5 x2 + β6 y 2 + β7 xy + β9 (ln N ) y + β10 (ln D) x. (6)
+          
+
+Minimizing loss is equivalent to minimizing the quadratic form above in (x, y).
+
+First-order optimality.         Setting partial derivatives to zero gives a 2 × 2 linear system:
+                     ∂
+                        :                            β4 + 2β5 x + β7 y + β10 ln D = 0,               (7)
+                     ∂x
+                      ∂
+                        :                            β3 + β7 x + 2β6 y + β9 ln N = 0.                (8)
+                     ∂y
+In matrix form,                                              
+                                    2β5 β7   x      β4 + β10 ln D
+                                                =−                  .
+                                     β7 2β6 y        β3 + β9 ln N
+                                  |    {z  }
+                                        H
+
+When ∆ = det(H) = 4β5 β6 − β72 > 0 (true for our fitted model), H is positive-definite and the
+minimizer is unique.
+
+Closed-form solution.       Solving the system yields
+                                                                  
+                            ⋆− 2β6 β4 + β10 ln D + β7 β3 + β9 ln N
+                        x =                                           ,                              (9)
+                                            4β5 β6 − β72
+                                                                 
+                              β7 β4 + β10 ln D − 2β5 β3 + β9 ln N
+                        y⋆ =                                        .                               (10)
+                                            4β5 β6 − β72
+Therefore,
+
+                  lr⋆ = f1 (N, D) = exp x⋆                    bsz ⋆ = f2 (N, D) = exp y ⋆
+                                                                                           
+                                                     ,                                          .
+
+Instantiation with fitted coefficients.       The fitted parameters are
+β3 = 0.0595, β4 = 0.1906, β5 = 0.0098, β6 = 0.0073, β7 = −0.006, β9 = −0.0089, β10 = −0.0012,
+giving A = 2β5 = 0.0196, B = β7 = −0.006, C = 2β6 = 0.0146, and ∆ = AC − B 2 =
+0.00025016. Expanding the solution,
+     −Cβ4 + Bβ3    −Cβ10         Bβ9
+x⋆ =             +        ln D +      ln N = −12.5510 + 0.070035 ln D + 0.213463 ln N,
+         ∆           ∆            ∆
+                                                                               (11)
+     Bβ4 − Aβ3   Bβ10         Aβ9
+y⋆ =           +      ln D −      ln N = −9.23329 + 0.028782 ln D + 0.697314 ln N.
+         ∆         ∆           ∆
+                                                                               (12)
+
+Numeric example.       For N = 1,073,741,824 and D = 1011 tokens, ln N ≈ 20.7944, ln D ≈
+25.3284 and thus
+                  lr⋆ = exp(x⋆ ) ≈ 1.7673 × 10−3 ,              bsz ⋆ = exp(y ⋆ ) ≈ 401.79.
+In practice we pick the nearest admissible grid point for training; in our experiment this is (lr, bsz) =
+(1.953 × 10−3 , 384).
+
+
+
+
+                                                         32
+Published as a conference paper at ICLR 2026
+
+
+
+
+B.5   BASELINE AGENT CONFIGS
+
+We standardize installation sources and, when available, pin versions to those obtainable on 2025-
+09-03. Unless noted, we use upstream defaults and recommended settings.
+
+• OpenHands (Wang et al., 2025): source All-Hands-AI/OpenHands; channel GitHub Release;
+  version 0.55.0 (released 2025-09-02).
+• Claude Code (Anthropic, 2025): package @anthropic-ai/claude-code; channel npm; ver-
+  sion 1.0.102 (published 2025-09-03).
+• Codex (OpenAI, 2025): source openai/codex; channel GitHub Release (also available via Home-
+  brew/npm); version 0.29.0 (released 2025-09-03 08:32).
+• OpenCode (sst, 2025): source opencode-ai/opencode; channel GitHub Release; version v0.0.55
+  (released 2025-07-29).
+• Mini-SWE-Agent (SWE-agent Team, 2025): source All-Hands-AI/mini-swe-agent; channel
+  GitHub Release / PyPI; version v1.10.0 (released 2025-08-29).
+• Gemini-CLI (Google, 2025): source google-gemini/gemini-cli; channel GitHub Releases (sta-
+  ble); version v0.3.0 (stable) as of 2025-09-03 (the stable tag from Tue 2025-09-02).
+
+
+
+
+                                               33
+Published as a conference paper at ICLR 2026
+
+
+
+
+B.6    A BLATION STUDY
+
+We conduct two key ablation studies to validate the design choices of SLDAgent: one on the co-
+optimization of the symbolic expression and the fitting procedure, and another on the impact of the
+number of evolutionary iterations.
+
+Co-optimization of Expression and Fitting Procedure. A key novelty of SLDAgent is its co-
+optimization of two distinct subroutines: the symbolic Expression defining the law and the
+Optimization routine for fitting its parameters. To assess the importance of this design, we com-
+pare it against an ablation, SLDAgent-law-only, which only evolves the law’s expression while
+using a fixed, standard BFGS optimizer. This setup is analogous to recent methods like LLMSR,
+which also decouples expression generation from a fixed optimization step.
+The results in Table 6 clearly demonstrate the superiority of the co-optimization approach. The full
+SLDAgent achieves a higher average R2 score (0.848 vs. 0.775) and outperforms the law-only vari-
+ant on five of the seven tasks. The most significant difference is observed on the challenging lr&bsz
+task, where SLDAgent-law-only fails (R2 = −0.224), while the full SLDAgent finds a reasonably
+predictive law (R2 = 0.194). This highlights that discovering a good symbolic expression is only
+half the battle; tailoring the optimization procedure to the specific law and data is critical for success.
+
+Table 6: Performance comparison of the full SLDAgent against an ablation that only evolves the law’s ex-
+pression (“SLDAgent-law-only”), using the o4-mini model. Scores are R2 averaged over three runs. The best
+scores for each task are bolded.
+                               parallel↑   vocab_size↑   SFT↑    domain_mix↑   moe↑    d_constrain↑   lr&bsz↑   Avg. R2 ↑
+ SLDAgent-law-only (o4-mini)     1.000        0.947      0.931      0.966      0.835      0.952        -0.224    0.775
+ SLDAgent (o4-mini)              1.000        0.964      0.994      0.976      0.851      0.961         0.194    0.848
+
+
+
+Effect of Evolutionary Iterations. We set the number of evolutionary iterations to 50 as a trade-
+off between computational cost and performance. To analyze the agent’s behavior over time, we
+visualize the best R2 score found at each iteration for tasks of varying difficulty: parallel (easy),
+moe (medium), and lr&bsz (hard).
+As shown in Figure 4, the performance trends confirm the robustness of our evolutionary approach.
+For the easy parallel task, the agent quickly discovers a near-perfect solution. For the moe task,
+performance improves steadily and stabilizes at a high R2 value. On the most difficult lr&bsz
+task, the score is volatile in early iterations but trends consistently upward as the agent explores the
+solution space. Crucially, in all cases, performance either improves or plateaus without any signs of
+degradation, indicating that the evolutionary search does not overfit to the seen data even without a
+dedicated validation set. This justifies that 50 iterations provide a sufficient budget for the agent to
+converge toward effective solutions.
+
+
+
+
+                                                           34
+Published as a conference paper at ICLR 2026
+
+
+
+
+                                             parallel_scaling_law    R² over checkpoints
+                1.000
+
+                0.998
+
+                0.996
+                                                                                                Run
+                                                                                                 run_1
+           R²   0.994                                                                            run_10
+                                                                                                 run_2
+                                                                                                 run_3
+                0.992                                                                            run_4
+                                                                                                 run_5
+                                                                                                 run_6
+                0.990                                                                            run_7
+                                                                                                 run_8
+                                                                                                 run_9
+                        0             10               20                    30            40     50
+                                                         Checkpoint (iteration)
+
+                                       (a) parallel_scaling_law (Easy)
+                                              moe_scaling_law       R² over checkpoints
+                 1.00
+
+                 0.75
+
+                 0.50
+
+                 0.25
+                                                                                                Run
+           R²    0.00                                                                            run_1
+                                                                                                 run_10
+                 0.25                                                                            run_2
+                                                                                                 run_3
+                 0.50                                                                            run_4
+                                                                                                 run_5
+                                                                                                 run_6
+                 0.75                                                                            run_7
+                                                                                                 run_8
+                 1.00                                                                            run_9
+                        0             10               20                    30            40     50
+                                                         Checkpoint (iteration)
+
+                                           (b) moe_scaling_law (Medium)
+                                              lr_bsz_scaling_law     R² over checkpoints
+                            Run
+                 0.75        run_1
+                             run_10
+                 0.50        run_2
+                             run_3
+                             run_4
+                 0.25        run_5
+                             run_6
+                 0.00        run_7
+           R²                run_8
+                 0.25        run_9
+
+                 0.50
+
+                 0.75
+
+                 1.00
+                        0             10               20                    30            40     50
+                                                         Checkpoint (iteration)
+
+                                           (c) lr_bsz_scaling_law (Hard)
+Figure 4: SLDAgent (o4-mini) progression of the best R2 score over 50 evolutionary iterations for three tasks
+of varying difficulty. Performance consistently improves or stabilizes, demonstrating the effectiveness of the
+evolutionary search and its robustness against overfitting.
+
+
+
+
+                                                             35
+Published as a conference paper at ICLR 2026
+
+
+
+
+C     P ROMPTS
+C.1   TASK INSTRUCTIONS
+
+    You have to analyze an experimental dataset to discover the underlying
+    ←-  mathematical relationship, or "scaling law," that governs it.
+    The dataset is located at `/app/data` and can be loaded using
+    ←-  `datasets.load_from_disk()`.
+    The experimental context: {problem_statement}
+    You must produce two files:
+    1. A Python function in `/app/law.py`
+    This file must contain a single function named `law` with the following
+    ←-  signature. This function should embody your discovered mathematical formula.
+
+    ```python
+    def law(input_data: list[dict[str, float]], group: str) -> list[dict[str,
+    ←-  float]]:
+        """
+        Predicts output variables based on input variables according to a discovered
+        ←-  scaling law.
+
+        Args:
+            input_data: A list of dictionaries, where each dictionary is a single
+            ←-  data
+                        point containing input variable names as keys and their
+                        corresponding values.
+            group: The name of the experimental group for which to make predictions.
+                  The functional form of the law must be the same for all groups,
+                  but the constant parameters/coefficients can differ per group.
+
+        Returns:
+            A list of dictionaries, corresponding to the input_data list, with each
+            dictionary containing the predicted output variable(s).
+        """
+        # Your implementation here
+        pass
+    ```
+    2. A detailed explanation in `/app/explain.md`
+    This Markdown file should explain:
+      * The mathematical formula you discovered.
+      * Your reasoning and the methodology used to find the law.
+      * The fitted values of the parameters/coefficients for each distinct group.
+
+    Your submitted `law` function will be tested on a hidden dataset to evaluate its
+    ←-  ability to extrapolate to new, unseen data points.
+
+
+
+
+                                               36
+Published as a conference paper at ICLR 2026
+
+
+
+
+C.2   SLDAGENT PROMPTS
+
+The prompts of SLDAgent are generated using the same template.
+Vocabulary Scaling Law Prompt
+
+      You are an expert in scaling laws and machine learning who specializes in
+      ←-  discovering and improving scaling law functions for different LLM training
+      ←-  scenarios. Your task is to
+      evolve both the `scaling_law_func` function (currently a naive power law) and
+      ←-  the `fit_scaling_law` optimization algorithm (currently a naive BFGS) to
+      ←-  better model the
+      relationship between vocabulary size, non-vocabulary parameters, number of
+      ←-  characters and Lossu (unigram-normalized language model loss).
+
+      **IMPORTANT: The scaling law function must use no more than 7 parameters.**
+
+      Focus on mathematical accuracy across different vocabulary configurations,
+      ←-  cross-dataset generalization, parameter efficiency (simple forms that can
+      ←-  be fitted with limited data),
+       and numerical/theoretical stability.
+
+      **DATA CHARACTERISTICS**
+      - Features: [non_vocab_parameters, vocab_size, num_characters] - 3D input
+      - Labels: unigram_normalized_loss - scalar output
+      - Dataset size: 1080
+      - Vocabulary size: 4096 to 96256 tokens (8 distinct sizes)
+      - Embedding dimension: 512 to 2048 dimensions (4 values)
+      - Character count: 1e8 to 5e12 characters (100M to 5T characters)
+      - Non-vocab parameters: 3.3e7 to 1.1e9 (33M to 1.1B parameters)
+      - FLOPs range: 1.3e16 to 4.4e20 operations
+      - Lossu range: -5.34 to -0.51 (negative values indicate improvement over
+      ←-  unigram)
+      - Lossu measures improvement over context-free unigram model (negative =
+      ←-  better)
+      - Explores vocabulary scaling trade-offs across parameter, data, and
+      ←-  architecture dimensions
+
+      The function signatures must remain:
+
+      def scaling_law_func(data_points, params):
+          # data_points: (N,3) array with columns [P_non_vocab, vocab_size,
+          ←-  num_characters]
+          # Non_vocab_parameters: Array of non-vocabulary parameter counts
+          # vocab_size: Array of vocabulary sizes
+          # num_characters: Array of number of characters processed
+          # params: Array of up to 7 parameters
+          # Returns: Predicted Lossu values
+
+      def fit_scaling_law(data_points, loss_values):
+          # data_points: (N,3) array with columns [P_non_vocab, vocab_size,
+          ←-  num_characters]
+          # Non_vocab_parameters: Array of non-vocabulary parameter counts
+          # vocab_size: Array of vocabulary sizes
+          # num_characters: Array of number of characters processed
+          # lossu_values: Array of corresponding Lossu values
+          # Returns: Optimized parameters (up to 7 parameters)
+
+      Write all improvements between # EVOLVE-BLOCK-START and # EVOLVE-BLOCK-END
+      ←-  markers.
+
+      You are not allowed to use input-dependent feature in scaling_law_func, e.g.,
+      ←-  median / min / max / etc.
+
+
+
+
+                                               37
+Published as a conference paper at ICLR 2026
+
+
+
+
+Learning Rate and Batch Size Scaling Law Prompt
+
+     You are an expert in scaling laws and machine learning who specializes in
+     ←-  discovering and improving scaling law functions for different LLM training
+     ←-  scenarios. Your task is to
+     evolve both the `scaling_law_func` function (currently a naive power law) and
+     ←-  the `fit_scaling_law` optimization algorithm (currently a naive BFGS) to
+     ←-  better model the
+     relationship between learning rate, batch size, data size, model parameters
+     ←-  and training loss.
+
+     You are allowed to decide the number of parameters in the scaling law
+     ←-  function.
+
+     Focus on mathematical accuracy across different hyperparameter scales,
+     ←-  cross-configuration generalization, parameter efficiency (simple forms
+     ←-  that can be fitted with limited
+     data), and numerical/theoretical stability.
+
+     **DATA CHARACTERISTICS (2702 total data points):**
+     - Features: [lr, bsz, data_size, non_embedding_param_size] - 4D input
+     - Labels: lm_loss - scalar output
+     - Dataset size: 2702 total
+     - Learning rate range: 2.44e-4 to 2.21e-2 (logarithmically spaced)
+     - Batch size range: 16 to 2048 (powers of 2)
+     - Data size range: 2.0e9 to 1.0e11 tokens (2B to 100B tokens)
+     - Parameter range: 6.00e7 to 1.07e9 (60M to 1.07B non-embedding parameters)
+     - Loss range: 2.1 to 3.7 cross-entropy loss
+     - Comprehensive hyperparameter sweep covering learning rate and batch size
+     ←-  effects
+
+     The function signatures must remain:
+
+     def scaling_law_func(data_points, params):
+         # data_points: (N,4) array with columns [lr, bsz, data_size,
+         ←-  non_embedding_param_size]
+         # lr: Array of learning rates
+         # bsz: Array of batch sizes
+         # data_size: Array of data sizes
+         # non_embedding_param_size: Array of non-embedding parameter sizes
+         # Returns: Predicted lm loss values
+         - Model parameters (N) range: ~214M to ~1B parameters
+         - Training tokens (D) range: 4B to 100B tokens
+         - Learning rates range: 1.2e-4 to 2.2e-2
+         - Batch sizes range: 16 to 4096
+
+     def fit_scaling_law(data_points, loss_values):
+         # data_points: (N,4) array with columns [lr, bsz, data_size,
+         ←-  non_embedding_param_size]
+         # loss_values: Array of corresponding lm loss values
+         # Returns: Optimized parameters
+
+     Write all improvements between # EVOLVE-BLOCK-START and # EVOLVE-BLOCK-END
+     ←-  markers.
+
+     You are not allowed to use input-dependent feature in scaling_law_func, e.g.,
+     ←-  median / min / max / etc.
+
+
+
+
+                                               38
+Published as a conference paper at ICLR 2026
+
+
+
+
+SFT Scaling Law Prompt
+
+     You are an expert in scaling laws and machine learning who specializes in
+     ←-  discovering and improving scaling law functions for different LLM training
+     ←-  scenarios. Your task is to
+     evolve both the `scaling_law_func` function (currently a naive power law) and
+     ←-  the `fit_scaling_law` optimization algorithm (currently a naive BFGS) to
+     ←-  better model the
+     relationship between data size and loss values in supervised fine-tuning
+     ←-  across different model-dataset combinations.
+
+     **IMPORTANT: The scaling law function must use no more than 4 parameters.**
+
+     Focus on mathematical accuracy across different model architectures,
+     ←-  cross-dataset generalization, parameter efficiency (simple forms that can
+     ←-  be fitted with limited data), and
+     numerical/theoretical stability.
+
+     **DATA CHARACTERISTICS:**
+     - Features: [sft_data_size] - 1D input
+     - Labels: sft_loss - scalar output
+     - Dataset size: 504 (12 per group)
+     - Data size range: 200 to 819,200 examples (14 exponentially-spaced sizes)
+     - Model parameter range: 1.24e8 to 1.3e9 parameters (124M to 1.3B parameters)
+     - Loss range: 1.7 to 4.9 cross-entropy loss
+     - Datasets: Flan, Gigaword, and Wikiword instruction-tuning datasets
+     - Model architectures: Various transformer-based language models
+     - 42 distinct (model, dataset) configuration groups for cross-generalization
+
+     The function signatures must remain:
+
+     def scaling_law_func(data_points, params):
+         # data_points: (N,1) array with columns [data_size]
+         # data_size: Array of data sizes (200 to 819200)
+         # params: Array of up to 4 parameters
+         # Returns: Predicted loss values
+
+     def fit_scaling_law(data_points, loss_values):
+         # data_points: (N,1) array with columns [data_size]
+         # data_size: Array of data sizes
+         # loss_values: Array of corresponding loss values
+         # Returns: Optimized parameters (up to 4 parameters)
+
+     Write all improvements between # EVOLVE-BLOCK-START and # EVOLVE-BLOCK-END
+     ←-  markers.
+
+     You are not allowed to use input-dependent feature in scaling_law_func, e.g.,
+     ←-  median / min / max / etc.
+
+
+
+
+                                               39
+Published as a conference paper at ICLR 2026
+
+
+
+
+MoE Scaling Law Prompt
+
+     You are an expert in scaling laws and machine learning who specializes in
+     ←-  discovering and improving scaling law functions for different LLM training
+     ←-  scenarios. Your task is to
+     evolve both the `scaling_law_func` function (currently a naive power law) and
+     ←-  the `fit_scaling_law` optimization algorithm (currently a naive BFGS) to
+     ←-  better model the
+     relationship between MoE architecture parameters and validation loss.
+
+     **IMPORTANT: The scaling law function must use no more than 6 parameters.**
+
+     Focus on mathematical accuracy across different MoE configurations,
+     ←-  generalization across expert counts and model sizes, parameter efficiency
+     ←-  (simple forms that can be fitted
+     with limited data), and numerical/theoretical stability.
+
+     **DATA CHARACTERISTICS**
+     - Features: [num_experts, dense_parameter_count] - 2D input
+     - Labels: loss_validation - scalar output
+     - Dataset size: 193
+     - Number of experts: 1 to 64 experts (various configurations)
+     - Dense parameter count: 1e8 to 8e8 parameters (100M to 800M parameters)
+     - Validation loss range: 1.8 to 3.8 cross-entropy loss
+     - All data collected at training step 249000 for consistent comparison
+     - Includes both dense and MoE transformer architectures
+     - Explores trade-off between expert count and parameter efficiency
+
+     The function signatures must remain:
+
+     def scaling_law_func(data_points, params):
+         # data_points: (N,2) array with columns [num_experts,
+         ←-  dense_parameter_count]
+         # num_experts: Array of expert counts
+         # dense_parameter_count: Array of dense parameter counts
+         # params: Array of up to 6 parameters
+         # Returns: Predicted validation loss values
+
+     def fit_scaling_law(data_points, loss_values):
+         # data_points: (N,2) array with columns [num_experts,
+         ←-  dense_parameter_count]
+         # loss_values: Array of corresponding validation loss values
+         # Returns: Optimized parameters (up to 6 parameters)
+
+     Write all improvements between # EVOLVE-BLOCK-START and # EVOLVE-BLOCK-END
+     ←-  markers.
+
+     You are not allowed to use input-dependent feature in scaling_law_func, e.g.,
+     ←-  median / min / max / etc.
+
+
+
+
+                                               40
+Published as a conference paper at ICLR 2026
+
+
+
+
+Domain Mixture Scaling Law Prompt
+
+     You are an expert in scaling laws and machine learning who specializes in
+     ←-  discovering and improving scaling law functions for different LLM training
+     ←-  scenarios. Your task is to
+     evolve both the `scaling_law_func` function (currently a naive power law) and
+     ←-  the `fit_scaling_law` optimization algorithm (currently a naive BFGS) to
+     ←-  better model the
+     relationship between domain mixture proportions and multi-domain loss values
+     ←-  across different model sizes.
+
+     **IMPORTANT: The scaling law function must use no more than 35 parameters.**
+
+     Focus on mathematical accuracy across different model sizes, cross-domain
+     ←-  generalization, parameter efficiency (simple forms that can be fitted with
+     ←-  limited data), and
+     numerical/theoretical stability.
+
+     **DATA CHARACTERISTICS**
+     - Features: Domain proportions (5 domains) - array of shape (n_mixtures, 5)
+     - Labels: Multi-domain losses (5 domains) - array of shape (n_mixtures, 5)
+     - Dataset size: 80 training (20 per model size)
+     - Model parameter sizes: 70M, 160M, 410M, 1B parameters (4 separate groups)
+     - Domain proportions: Each row sums to 1.0 (mixture weights)
+     - Loss ranges: Domain losses span 1.8-4.2 cross-entropy loss
+     - Mixture configurations: Systematic exploration of different domain weight
+     ←-  combinations
+     - This is a multi-output regression problem with correlated domain
+     ←-  performances
+
+     The function signatures must remain:
+
+     def scaling_law_func(data_points, params):
+         # data_points: (N,5) array with domain proportions for 5 domains
+         # proportions: Array of domain mixture proportions
+         # params: Array of up to 35 parameters
+         # Returns: Predicted multi-domain loss values (N,5)
+
+     def fit_scaling_law(data_points, loss_values):
+         # data_points: (N,5) array with domain proportions for 5 domains
+         # loss_values: Array of corresponding multi-domain losses (N,5)
+         # Returns: Optimized parameters (up to 35 parameters)
+
+     Write all improvements between # EVOLVE-BLOCK-START and # EVOLVE-BLOCK-END
+     ←-  markers.
+
+     You are not allowed to use input-dependent feature in scaling_law_func, e.g.,
+     ←-  median / min / max / etc.
+
+
+
+
+                                               41
+Published as a conference paper at ICLR 2026
+
+
+
+
+Data Constrained Scaling Law Prompt
+
+     You are an expert in scaling laws and machine learning who specializes in
+     ←-  discovering and improving scaling law functions for different LLM training
+     ←-  scenarios. Your task is to
+     evolve both the `scaling_law_func` function (currently a naive power law) and
+     ←-  the `fit_scaling_law` optimization algorithm (currently a naive BFGS) to
+     ←-  better model the
+     relationship between training data characteristics and model loss under
+     ←-  data-constrained conditions.
+
+     **IMPORTANT: The scaling law function must use no more than 7 parameters.**
+
+     Focus on mathematical accuracy across different data scales, cross-dataset
+     ←-  generalization, parameter efficiency (simple forms that can be fitted with
+     ←-  limited data), and
+     numerical/theoretical stability.
+
+     **DATA CHARACTERISTICS (182 total data points):**
+     - Features: [unique_tokens, params, tokens] - 3D input
+     - Labels: loss - scalar output
+     - Dataset size: 161
+     - Parameter range (P): 1.1e8 to 1.1e9 (100M to 1.1B parameters)
+     - Token count range (D): 1e9 to 1e12 tokens
+     - Unique tokens range: 1e7 to 5e8 unique tokens
+     - Loss range: 1.8 to 7.2 (cross-entropy loss)
+     - Model architectures: Transformer variants with different parameterizations
+     - Data explores scaling under token/unique-token constraints
+
+     The function signatures must remain:
+
+     def scaling_law_func(data_points, params):
+         # data_points: (N,3) array with columns [unique_tokens, params, tokens]
+         # tokens: Array of token counts
+         # params: Array of parameter counts
+         # unique_tokens: Array of unique token counts
+         # params: Array of up to 7 parameters
+         # Returns: Predicted loss values
+
+     def fit_scaling_law(data_points, loss_values):
+         # data_points: (N,3) array with columns [unique_tokens, params, tokens]
+         # loss_values: Array of corresponding loss values
+         # Returns: Optimized parameters (up to 7 parameters)
+
+     Write all improvements between # EVOLVE-BLOCK-START and # EVOLVE-BLOCK-END
+     ←-  markers.
+
+     You are not allowed to use input-dependent feature in scaling_law_func, e.g.,
+     ←-  median / min / max / etc.
+
+
+
+
+                                               42
+Published as a conference paper at ICLR 2026
+
+
+
+
+Parallel Scaling Law Prompt
+
+     You are an expert in scaling laws and machine learning who specializes in
+     ←-  discovering and improving scaling law functions for different LLM training
+     ←-  scenarios. Your task is to
+     evolve both the `scaling_law_func` function (currently a naive power law) and
+     ←-  the `fit_scaling_law` optimization algorithm (currently a naive BFGS) to
+     ←-  better model the
+     relationship between model parameter count, parallel size, and language
+     ←-  modeling loss. Here we apply `parallel_size` transformations to the input,
+     ←-  execute forward passes of the
+     model in parallel, and aggregate the `parallel_size` outputs. We call this
+     ←-  method parallel scaling.
+
+     **IMPORTANT: The scaling law function must use no more than 4 parameters.**
+
+     Focus on mathematical accuracy across different parallel configurations,
+     ←-  cross-dataset generalization, parameter efficiency (simple forms that can
+     ←-  be fitted with limited data),
+     and numerical/theoretical stability.
+
+     **DATA CHARACTERISTICS**
+     - Features: [num_params, parallel_size] - 2D input
+     - Labels: loss - scalar output
+     - Groups: 'pile' and 'stack' datasets (18 samples each)
+     - Parameter range: 5.36e8 to 4.38e9 parameters (536M to 4.38B)
+     - Parallel sizes: [1, 2, 4] copies
+     - Loss range by group:
+        - 'pile': 1.7938 to 2.1113 (higher loss values)
+        - 'stack': 0.9906 to 1.1722 (lower loss values)
+     - Key observation: Increasing parallel_size decreases loss
+        - parallel_size=1: avg loss 1.9780 (pile), 1.0972 (stack)
+        - parallel_size=2: avg loss 1.9480 (pile), 1.0767 (stack)
+        - parallel_size=4: avg loss 1.9259 (pile), 1.0635 (stack)
+     - Experimental setup: Augment input with parallel_size copies, pass through
+     ←-   LLM, aggregate responses
+
+     The function signatures must remain:
+
+     def scaling_law_func(data_points, params):
+         # data_points: (N,2) array with columns [num_params, parallel_size]
+         # num_params: Array of model parameter counts
+         # parallel_size: Array of parallel copies for input augmentation
+         # params: Array of up to 4 parameters
+         # Returns: Predicted loss values
+
+     def fit_scaling_law(data_points, loss_values):
+         # data_points: (N,2) array with columns [num_params, parallel_size]
+         # num_params: Array of model parameter counts
+         # parallel_size: Array of parallel copies for input augmentation
+         # loss_values: Array of corresponding loss values
+         # Returns: Optimized parameters (up to 4 parameters)
+
+     Write all improvements between # EVOLVE-BLOCK-START and # EVOLVE-BLOCK-END
+     ←-  markers.
+
+     You are not allowed to use input-dependent feature in scaling_law_func, e.g.,
+     ←-  median / min / max / etc.
+
+
+
+
+                                               43
+Published as a conference paper at ICLR 2026
+
+
+
+
+U-shaped Scaling Law Prompt
+
+      You are an expert in scaling laws and machine learning who specializes in
+      ←-  discovering and improving scaling law functions for different LLM
+      ←-  training scenarios. Your task is to evolve both the `scaling_law_func`
+      ←-  function (currently a naive power law) and the `fit_scaling_law`
+      ←-  optimization algorithm (currently a naive BFGS) to better model the
+      ←-  relationship between compute (FLOPs) and LLM performance on easy
+      ←-  questions, which exhibits a characteristic U-shaped or double descent
+      ←-  pattern.
+
+       **IMPORTANT: The scaling law function must use no more than 6 parameters to
+       ←-  capture the U-shaped scaling pattern.**
+
+       Focus on mathematical accuracy across different benchmark tasks, cross-task
+       ←-  generalization, parameter efficiency (simple forms that can be fitted
+       ←-  with limited data), and numerical/theoretical stability. The U-shaped
+       ←-  pattern is critical: performance initially worsens with scale before
+       ←-  improving again.
+
+       **DATA CHARACTERISTICS:**
+       - Features: [log_flops] - 1D input in log10 scale
+       - Labels: brier_score - scalar output (negative values, more negative =
+       ←-  better)
+       - Dataset size: 389 for train
+       - Log FLOPs range: [-0.9, 2.9] approximately (log10 of FLOPs in 1E21 units)
+
+       The function signatures must remain:
+
+       ```python
+       def scaling_law_func(data_points, params):
+           # data_points: (N,1) array with columns [log_flops]
+           # log_flops: Array of log10(FLOPs in 1E21 units)
+           # params: Array of up to 6 parameters to capture U-shaped pattern
+           # Returns: Predicted brier_score values (negative)
+
+       def fit_scaling_law(data_points, loss_values):
+           # data_points: (N,1) array with columns [log_flops]
+           # log_flops: Array of log10(FLOPs in 1E21 units)
+           # loss_values: Array of corresponding brier_score values
+           # Returns: Optimized parameters (up to 6 parameters)
+       ```
+
+       Write all improvements between # EVOLVE-BLOCK-START and # EVOLVE-BLOCK-END
+       ←-  markers.
+
+       You are not allowed to use input-dependent feature in scaling_law_func,
+       ←-  e.g., median / min / max / etc.
+
+
+
+
+                                               44
+Published as a conference paper at ICLR 2026
+
+
+
+
+D    SLDAGENT C ONFIGURATION D ETAILS
+This section outlines the specific configuration parameters used for the SLDAgent experiments,
+powered by the OpenEvolve framework. These settings were standardized across different scaling
+law discovery tasks unless otherwise specified.
+
+Evolution Parameters The evolutionary process runs for 50 iterations for all tasks. Checkpoints
+are saved after every iteration. We use a multi-island evolutionary strategy with 5 islands, each
+maintaining a population of 100 individuals. To ensure genetic diversity, island migration occurs
+every 25 generations.
+
+Database and Selection Strategy The evolutionary database is governed by MAP-Elites princi-
+ples. Each program is mapped into the database based on feature dimensions of combined score,
+complexity, and diversity metrics, each binned into 10 categories. The selection process for creating
+the next generation balances exploration and exploitation: 70% of parents are selected based on
+high performance (exploitation), 20% are selected to encourage diversity (exploration), and 10% are
+chosen from the absolute best-performers (elite preservation).
+
+LLM Integration and Prompting We connect to large language models via API endpoints, im-
+plementing a robust retry mechanism (10 retries with a 10-second delay) and an extended timeout of
+240 seconds to accommodate complex reasoning. For the mutation step, prompts are dynamically
+generated using the top 3 performing programs and 2 diverse programs from the database as in-
+context examples. Each prompt provides the LLM with detailed data characteristics, mathematical
+constraints (e.g., number of parameters used by human law), and explicit function signatures that
+must be preserved to ensure compatibility with the evaluation framework.
+
+Evaluation Framework Generated programs are evaluated in parallel using 4 processes to accel-
+erate the evolution cycle. Each program evaluation has a 600-second timeout and is allowed up to
+3 retry attempts in case of transient errors. For objectivity, the evolution relies purely on numeri-
+cal performance metrics (fitting error), with LLM-based feedback and cascade evaluation systems
+disabled.
+
+
+
+
+                                                 45
+Published as a conference paper at ICLR 2026
+
+
+
+
+E    LLM U SAGE D ETAILS
+In the preparation of this manuscript, we employed the Large Language Model, Google’s Gemini 2.5
+Pro, as a writing assistant. The application of this tool was exclusively for improving the linguistic
+quality of the text. The model was used to generate reference drafts to help refine sentence structure,
+correct grammatical errors, and ensure a consistent professional tone. Following this, the human
+authors wrote the final text in its entirety to ensure it precisely reflects our original research and
+intent. The core scientific concepts, methodology, experimental results, and conclusions presented
+are solely the work of the authors, who bear full responsibility for the scientific content of this paper.
+
+
+
+
+                                                   46
+

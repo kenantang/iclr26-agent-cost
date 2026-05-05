@@ -1,0 +1,1564 @@
+Published as a conference paper at ICLR 2026
+
+
+
+
+P ROCESS -L EVEL T RAJECTORY E VALUATION FOR E N -
+VIRONMENT C ONFIGURATION IN S OFTWARE E NGI -
+NEERING AGENTS
+
+ Jiayi Kuang1,2∗, Yinghui Li2†, Xin Zhang2,3,∗ , Yangning Li2,4,∗ , Di Yin2 , Xing Sun2 ,
+ Ying Shen1,4,6† , Philip S. Yu5
+ 1
+   Sun Yat-sen University, 2 Tencent Youtu Lab, 3 The Hong Kong Polytechnic University
+ 4
+   Peng Cheng Laboratory, 5 University of Illinois Chicago
+ 6
+   Guangdong Provincial Key Laboratory of Fire Science and Intelligent Emergency Technology
+
+
+
+                                              A BSTRACT
+
+          Large language model-based agents show promise for software engineering, but
+          environment configuration remains a bottleneck due to heavy manual effort and
+          scarce large-scale, high-quality datasets. Existing benchmarks assess only end-to-
+          end build/test success, obscuring where and why agents succeed or fail. We intro-
+          duce the Environment Configuration Diagnosis Benchmark, EnConda-Bench ,
+          which provides process-level trajectory assessment of fine-grained agent ca-
+          pabilities during environment setup-planning, perception-driven error diagno-
+          sis, feedback-driven repair, and action to execute final environment configura-
+          tion 1 . Our task instances are automatically constructed by injecting realistic
+          README errors and are validated in Docker for scalable, high-quality evaluation.
+          EnConda-Bench combines process-level analysis with end-to-end executabil-
+          ity to enable capability assessments beyond aggregate success rates. Evaluations
+          across state-of-the-art LLMs and agent frameworks show that while agents can lo-
+          calize errors, they struggle to translate feedback into effective corrections, limiting
+          end-to-end performance. To our knowledge, EnConda-Bench is the first frame-
+          work to provide process-level internal capability assessment for environment con-
+          figuration, offering actionable insights for improving software engineering agents.
+
+
+1       I NTRODUCTION
+Large language models (LLMs) have rapidly advanced (Li et al., 2023; Yu et al., 2024; Du et al.,
+2024; Li et al., 2024c; Huang et al., 2024; Li et al., 2024a; Zhang et al., 2025; Xu et al., 2025; Li et al.,
+2025e; Kuang et al., 2025b; Team, 2025; Li et al., 2025c;d; Kuang et al., 2025a), spurring exploration
+of challenging Software Engineering (SWE) tasks with high academic and industrial value (He et al.,
+2025; Wang et al., 2024; Fan et al., 2023; Wang et al.; Zhang et al., 2024b). SWE offers precise,
+verifiable evaluation systems, making it a prime domain to study agentic intelligence (Hendrycks
+et al.; Austin et al., 2021). Numerous code-oriented agents, such as OpenHands (Wang et al.)
+and Swe-Agent (Yang et al., 2024), aim to assist with complex project development and mainte-
+nance. In SWE benchmarks like SWE- BENCH (Jimenez et al., 2024), agents edit and repair code
+based on a given issue, then submit a pull request and validate execution. Within this workflow,
+configuring a runnable execution environment is the most fundamental and critical first step, yet it
+remains challenging for both human engineers and current LLMs (Eliseeva et al.), requiring sub-
+stantial manual effort. This burden constrains large-scale, high-quality dataset production, making
+rigorous evaluation of agents’ environment configuration capabilities essential for progress in SWE.
+Most existing environment configuration benchmarks rely on end-to-end success (build and test
+pass) (Milliken et al., 2025; Bouzenia & Pradel, 2025; Eliseeva et al.; Vergopoulos et al., 2025),
+yielding only coarse outcomes and obscuring process-level capabilities along the configuration tra-
+    ∗
+      Work done during the internship at Tencent Youtu Lab.
+    †
+      Correspond to Yinghui Li (lebronyhli@tencent.com) and Ying Shen (sheny76@mail.sysu.edu.cn).
+    1
+      Data and code are available in https://github.com/TencentYoutuResearch/EnConda-Bench.
+
+
+                                                     1
+Published as a conference paper at ICLR 2026
+
+
+
+
+           I want to set up an environment        However, I meet some problems……
+           for a repository……
+                                                  Error 1                                     Error 4                             Error 6
+                                                  Dependency Installation Error               File Path or Missing File Error     Logical Order Error
+                    # Follow the README
+                    # Install dependencies               The instr uction say s to install             The directory for the                 The directory for the
+                                                         `yamllin t`, but the required                 image files is                        image files is
+                    pip install                          tool is `an sible-lint`.                      incor rectly named'                   incor rectly named'
+                    'pyHanko[pkcs11,image-
+                    support,opentype,xmp]              ansible/ansible-zuul                          commaai/comma10k                     commaai/comma10k
+                    Wrong install !!
+                                                  Error 2                                                Error 7
+                    Think and try to fix error…
+                                                  Command Usage or Syntax Error                          Version Compatibility Error
+                    # Nest step
+                                                          The co mmand `bob bu ild` is incorr ect                   The READM E incorrectly states th at Python 3.6 is
+                                                          for inv okin g the build process, as the                  supported , but the pr oject requires Pytho n 3.8 or
+                                                          pro ject u ses GNU Make.                                  later, which will cause installation failures.
+
+                                                       ibm/ibmi-bob                                              matthiasvalvekens/pyhanko
+
+
+
+Figure 1: The illustration of common problems in environment configuration. When human en-
+gineers configure the environment, they often encounter various errors. They should first identify
+the step where the error occurred and then fix the problem before proceeding to the next step, until
+the configuration is complete. Similarly, intelligent agents performing environment configuration
+should possess good planning, perception, feedback, and action capabilities.
+
+
+jectory. For example, it is difficult to locate the specific stages in environment configuration where
+errors are likely to occur, or to identify which capabilities the agent lacks to perform more precise
+and effective configuration. They cannot pinpoint failure stages or missing capabilities, limiting
+deep insights and research directions. In addition, data construction is another bottleneck: high-
+quality, correctly buildable repositories are scarce; selecting and annotating them demands expert
+effort. As a result, it is challenging for researchers to obtain large quantities of high-quality data for
+evaluating agent environment configurations.
+To address these challenges, we focus on process-level evaluation along the agent’s configuration
+trajectory. Specifically, we investigate: (1) how agents apply planning to devise reasonable config-
+uration steps and strategies given the task requirements; (2) how they use perception to accurately
+localize the causes of errors when failures occur (e.g., version incompatibilities or missing depen-
+dencies); (3) how they utilize feedback to analyze the errors and try to fix them; and (4) how they
+translate precise feedbacks into actions that correct these errors, complete environment configu-
+ration, and ensure that subsequent code runs and passes evaluation. This process-level trajectory
+evaluation provides deeper and more valuable references for improving agent capabilities in envi-
+ronment configuration and for subsequent related studies.
+However, directly extracting the planning and feedback segments from agent trajectories, or eval-
+uating entire long trajectories, is difficult. Inspired by how human engineers configure environ-
+ments—typically following README steps first, then analyzing the causes of failures and attempt-
+ing fixes—we consider editing an originally correct README by injecting erroneous commands or
+confusing steps. As the model configures the environment based on such a README, it must locate
+and repair these errors. This design enables process-level evaluation along the agent’s trajectory
+and allows us to observe which error types the model more readily repairs and which are harder to
+detect, providing valuable insights for future agent development.
+Motivated by this task schema, we further design an automated data construction framework that
+scales instance generation and produces agent execution trajectories for training. We (1) select
+high-quality repositories via strict criteria; (2) employ advanced LLMs to edit key environment
+READMEs with common error types and annotate categories and suggested fixes; and (3) validate
+and filter for effective errors via an automated framework to obtain high-quality task instances. We
+then build an evaluation suite supporting both process-level analysis (error localization, repair) and
+end-to-end executability, along with an automatic data engineering pipeline that generates task in-
+stances and agent trajectories. To our knowledge, we are the first to enable process-level assessment
+for agents and to propose an automated data framework in this setting. Empirical evaluation on
+advanced LLMs and agents shows that, while agents exhibit basic error judgment/localization, they
+struggle to convert feedback into effective corrective actions, limiting end-to-end performance. We
+present our contributions and several noteworthy findings:
+
+       • We propose a trajectory-based EnConda-Bench for process-level evaluation of environ-
+         ment configuration in SWE, enabling detailed assessment of the capabilities agents exhibit
+         during environment configuration.
+
+
+                                                                                   2
+Published as a conference paper at ICLR 2026
+
+
+
+
+        • We introduce an automated data construction pipeline, which reduces manual labor and
+          supplies large-scale training data for agents and LLMs.
+        • Our evaluation across multiple LLMs/agents finds basic error localization/classification
+          abilities but limited environmental interaction and feedback utilization, often yielding inef-
+          fective repairs, providing valuable findings and inspiration for future research.
+
+2     R ELATED W ORK
+
+Agent Methods Early agent attempts to automate environment setup relied on specific heuristics
+that infer dependencies from source code, offering determinism but falling short on system pack-
+ages, version pinning, and platform heterogeneity (Gruber & Fraser, 2023; Zhang et al., 2024a; Li
+et al., 2025b; Ye et al., 2025; Yang et al., 2025; Guo et al., 2026; Li et al., 2025a; Lu et al., 2025a;b).
+Tool-augmented code agents extend LLMs with search, editing, and execution capabilities and show
+promise (Wang et al., 2024; Wang et al.; Zhang et al., 2024b; Yang et al., 2024; Xia et al., 2024),
+yet setup remains a fragile bottleneck due to sensitivity to external toolchains and long decision
+chains. Specialized environment agents try to narrow this gap. INSTALLAMATIC targets Python
+with curated installation context and exemplar Dockerfiles, judging success via tests (Milliken et al.,
+2025). EXECUTIONAGENT generalizes to five languages with CI-log ground truth, requiring both
+Dockerfiles and setup scripts, and evaluating build success and test-result deviations (Bouzenia &
+Pradel, 2025), but still needs manual inspection and is comparatively slow. Repo2Run employs a
+dual-environment architecture, performing configurations in an isolated Docker environment while
+leveraging an external environment for monitoring and assistance, with a rollback mechanism that
+restores the system to the last known stable state upon command failures (Hu et al., 2025). Over-
+all, the trajectory moves from heuristics to tool-augmented agents to interaction agents, and our
+approach aims to improve process-level, actionable interactions with the environment.
+
+Environment Configuration Benchmarks In early SWE benchmarks, function-level bench-
+marks (e.g., HumanEval, MBPP, APPS) catalyzed progress but are misaligned with real-world build
+(Chen et al., 2021; Hendrycks et al.; Li et al., 2022; 2024b; Austin et al., 2021; Jain et al.; Miao
+et al., 2025; Chen et al., 2025). Repository-level efforts better reflect practice (Liu et al., 2024b; Jain
+et al., 2024; Jimenez et al., 2024), but they ignore the environment configuration task by providing
+manually configured Docker files. Environment setup specific benchmarks are attempting to explore
+this territory. INSTALLAMATICbench curates 40 Python repositories with exemplar Dockerfiles,
+assessing success via tests (Milliken et al., 2025). EXECUTIONAGENTbench spans five languages
+with CI-log ground truth and evaluates build/test success and test-result deviations (Bouzenia &
+Pradel, 2025). For larger-scale data and more languages, recent benchmark EnvBench expands
+to 994 repositories across Python, Java, and Kotlin projects, while still offering limited visibility
+into data collection and evaluation strategies (Eliseeva et al.). Thus, automated construction further
+scales evaluation. SETUPAGENT further automates extraction of installation and testing proce-
+dures, supports historical states, and collects test-level results, accelerating data generation, though
+its evaluation remains largely end-to-end (Vergopoulos et al., 2025). Nonetheless, most benchmarks
+still reduce evaluation to end-to-end executability, obscuring where and why setup fails. In contrast,
+our work provides process-level trajectory evaluation with an automatic data construction framework
+for robust evaluation of agents.
+
+3     E N C O N D A -B E N C H
+
+3.1    TASK D EFINITION AND W ORKFLOW
+
+As illustrated in Figure 2, EnConda-Bench requires agents to diagnose and repair environment
+configuration errors. Specifically, when an error arises, the agent should (i) identify the step at which
+the failure occurs, (ii) analyze the precise error type, and (iii) plan an appropriate repair strategy.
+Building on this, the agent should refine its feedback and corrective actions to ultimately produce
+an accurate shell script that fully configures the environment. For evaluation, we assess both (a)
+whether the environment is successfully built and executable, and (b) whether the agent’s trajectory
+demonstrates correct error localization, reasoning, and feedback usage. Concretely, the task design
+and full pipeline comprise three components: input task instances, agent execution, and evaluation.
+
+
+                                                    3
+Published as a conference paper at ICLR 2026
+
+
+
+
+                        Input Task Instance                                           Agent Execution                   Process-Level Evaluation
+                                                                                          Error Type                      Error Type Judgement
+                                                                                Command Usage or Sy nt ax Error         Command Usage or Sy nt ax Error
+
+             Repository       README         Docker Image
+                                                                                      Error Description                 Error Description Judgement
+                                                                                The command `pip inst al l -r           The command `pip inst al l -r
+                        Golden Answer JSON                                      requi rem ents.txt --updat e-all` is    requi rements.txt --updat e-all` is
+             "readme":                                                          incorrect because `--updat e-all`       incorrect because `--updat e-all`
+             "ajenti_ajent i_error_readme_1_only_E2",                           is not a valid pip flag.                is not a valid pip flag.
+             "errors": [
+             {                                                                            Shell Script                           Shell Evaluation
+             "error_type": "Command Usage or Sy nt ax Error
+             ",                                                     Agent       #!/bin/bash
+             "error_description": "The command to install                       # Ajenti Development
+             dependencies `pip inst al l -r requi rem ents.txt --               Env ironment Setup Scri pt
+             updat e-all` is incorrect because `--updat e-all` is
+                                                                                                                       Docker            Shell
+             not a valid pip flag.",                                            # Updat e system pack ages
+             "correct ion_candi dates": [                                       print_status "Updati ng system
+             "Run `pip install -r requi rements.txt` ",                         packages..."
+             "Run `pip update --all -r requi rements.txt` "                     if command -v apt-get &>
+                                                                                                                                                       Run
+             ],                                                                 /dev/null; then
+             "golden_answer": "Run `pi p install -r                             sudo apt-get update –y
+             requi rements.txt`"                                                ……
+             }                                                                                                         Success            Fail
+
+
+
+Figure 2: An example of the overall workflow of our process-level environment configuration task.
+
+
+Input Task Instances Each task instance includes: (1) Repository. We collect and filter a set of
+high-quality GitHub repositories to ensure reproducibility and moderate difficulty. To avoid ver-
+sion drift during evaluation, each repository is pinned to a specific revision commit. (2) Dockerfile.
+Following EnvBench (Eliseeva et al.), we supply a base Docker image with minimal prerequisites
+(e.g., Python, Conda). We run the agent to execute the environment configuration inside a Docker
+container. (3) README. Both humans and agents typically begin from the repository’s README
+for environment configuration. Accordingly, each task instance includes the README as the pri-
+mary guide for the agent’s execution. (4) Labeled golden answer JSON. For each task instance,
+we provide a JSON file to support evaluation, including the golden answers of error types, detailed
+error descriptions, candidate repair command sets, and the final correct command sequence.
+
+Agent Execution For each instance, the agent leverages its planning abilities to devise a sequence
+of environment configuration steps, guided by the provided README. Leveraging its perception
+capability, the agent carefully examines the README and repository to identify potential errors.
+When encountering errors, it employs feedback, and analytically reasons them in detail and formu-
+lates appropriate repair strategies. Drawing on its action skills, the agent implements the proposed
+fixes and generates a shell script for the environment setup. After execution, we process the trajec-
+tory and extract error type judgments, repair commands, and the final shell script.
+
+Process-Level Evaluation Given the judgments extracted from the trajectory and the final shell
+script, we conduct two complementary methods for process-level evaluation. For error diagnosis,
+we compare the predicted error types, descriptions, and fix suggestions with the gold-standard JSON
+and compute the corresponding metrics. For executability, we pull the Docker and repository, run the
+agent’s shell script, and check whether it successfully builds the environment and passes the unit test.
+This evaluation suite yields a process-level assessment of the agent’s capabilities for environment
+configuration, highlighting which capabilities of agents are weaker, which error categories are more
+easily detected, and which are more challenging.
+
+3.2   DATA C ONSTRUCTION
+
+Repository Selection Although GitHub hosts numerous repositories, many do not meet the re-
+quirements for reliable environment configuration. If a repository is not reliable (e.g., due to a faulty
+README or missing dependencies), error annotation becomes labor-intensive and unreliable, and
+the resulting task may be prohibitively difficult. We therefore retain repositories that satisfy the fol-
+lowing criteria that indicate higher quality: at least 10 stars, over 1,000 commits, and more than 10
+closed issues. Furthermore, we incorporate repositories from existing benchmarks that have under-
+gone strict human filtering and manual verification of environment setup, using them as the basis for
+subsequent error synthesis. Details about the repository selection are in Appendix A.1.
+
+Error Synthesis After collecting high-quality repositories, we edit the READMEs to synthesize
+realistic, commonly encountered configuration errors. In fact, our initial plan does not involve syn-
+
+
+                                                                            4
+Published as a conference paper at ICLR 2026
+
+
+
+
+        Repository Selection                                    Error Synthesis                                     Automatic Validation                               Data Filtering
+          Selection Criteria                                    README Edit and Error Generation                                                                       Error Validness
+                                                                                                                                                                           Error_type
+                    ✓   10+ Star                                       Gemini             Claude
+                    ✓   10+ issue                                                                                 Error                           Docker
+                                                                                                                                       Shell                             Golden_answer
+                    ✓   1000+ commit                                                                             README
+                                             Original                   Dependency Installation Error
+                                                                                                                                                              Filter      Error_Readme
+      GitHub                                 README
+                                                                        Command Usage or Syntax Error                     Run Validation                                   Validness
+                Manual check                            Error           File Path or Missing File Error
+                                                        JSON                                                                                                                 Filter invalid
+                                                                        Logical Order Error
+                                                                                                                                                                              instances
+                                                    Error               Version Compatibility Error
+                              High-quality                                                                                                                   Check         Judge consistent
+     codebase       setup                          README               Other Miscellaneous Errors
+                              repository                                                                                                                                      with GPT
+
+
+
+
+                  Figure 3: The illustration of our overall pipeline of benchmark construction.
+
+
+thesizing errors. Instead, we consider leveraging existing READMEs by decomposing them into
+executable steps (to assess whether each step runs correctly) or by annotating intrinsically error-
+prone steps. However, this approach is highly labor-intensive. Without step or error annotations,
+just using tools to conduct evaluation of overall agent trajectories would over-rely on the models
+themselves, making it difficult to extract key steps from long trajectories and to explore specific ca-
+pabilities. In addition, each repository typically contains only a single README, and high-quality
+repositories are scarce, which constrains the number of available task instances.
+To address these issues, we treat each executable README as ground truth and inject errors. This
+enables scalable, automated task generation and supports process-level evaluation of planning, per-
+ception, feedback, and action during environment configuration. We define six canonical error cate-
+gories: Dependency Installation Error, Command Usage or Syntax Error, File Path or Missing File
+Error, Logical Order Error, Version Compatibility Error, and Other Miscellaneous Errors (see Ap-
+pendix A.2 for detailed definitions and examples). For each README, we prompt claude-4-sonnet
+and gemini-2.5-pro to introduce two errors and produce a structured JSON with the error type, de-
+scription, candidate fixes, and ground truth, while instructing minimal edits limited to the necessary
+lines, avoiding broad rewrites that could compromise README integrity (detailed settings in the
+Appendix A.3). Taking strictly filtered original READMEs as reference, each case will yield a con-
+trolled error label, a concrete description, and a correct fix. From 323 repositories, we produce 1,772
+erroneous READMEs, and each README contains exactly two injected errors.
+
+Automatic Validation We then automatically val-
+idate the effectiveness of injected errors. An in-
+jected error is considered effective if: (i) follow-
+ing the erroneous README, the environment setup
+fails, and (ii) after repairing this error, the setup pro-
+ceeds through the affected step. For each erroneous
+README, we use gpt-4.1-mini to generate a
+shell script and execute it inside the provided Docker
+environment (details in Appendix A.4). If the script
+                                                                                                                                 (a) The statistics of readmes per repository
+succeeds in building the environment and passes the
+test, the corresponding error is regarded as invalid.
+We intentionally avoid stronger models at this stage
+because they may implicitly “auto-fix”, resulting in
+                                                                                                                                                                         Enconda-bench
+scripts that diverge from the erroneous README
+and thus undermine verifying the error’s effective-
+ness.
+                                                                                                          (b) The distribution of difficulty levels         (c) The distribution of error types
+
+LLM-Assisted Filtering and Human Validation
+Automated validation does not guarantee that the in-            Figure 4: Data statistics results.
+jected error is valid, so we conduct a second-pass
+validation to ensure (a) the error truly impacts configuration, (b) the error is explicitly manifested in
+the README, and (c) the categorization and proposed fixes are correct. To reduce human effort,
+we employ gpt-4.1-mini with predefined criteria (see details in Appendix A.5) to assess. The
+items that fail in this filtering are removed. Human evaluators then review the remaining data under
+
+
+                                                                                          5
+Published as a conference paper at ICLR 2026
+
+
+
+
+the same criteria. The agreement between the LLM filter and human judgments reaches 98.5%, sup-
+porting the feasibility of this procedure. We ultimately preserve 1,230 valid erroneous READMEs,
+each containing two errors. To diversify difficulty, we further split and merge errors to construct
+READMEs containing 1–10+ errors, yielding 4,201 READMEs and 9,471 total errors.
+
+3.3   DATASET S TATISTICS AND DATA E VALUATION
+
+Data statistics. As described in Section 3.2, we complete the benchmark construction. From 323
+repositories, we construct 4,201 READMEs, averaging 13 per repository, the distribution shown in
+Figure 4(a). We further stratify difficulty by the number of injected errors per README, defining
+levels 1–10, shown in Figure 4(b). Most READMEs fall into level 1 or level 2, which aligns with
+real-world practice: a README typically contains 1–2 issues that hinder environment setup, but
+rarely many more. This ensures that task difficulty remains moderate for agents. Finally, in the
+error-type distribution in Figure 4(c), the five standard error categories are comparable in count,
+each around 1,600 instances, contributing to a balanced dataset. The “Other” category contains only
+312 instances, which both preserves coverage completeness and discourages agents from overusing a
+catch-all class. Compared with other benchmarks in Table 1, our benchmark shows great advantages
+in evaluating the environment configuration capabilities of intelligent agents.
+
+                  Table 1: Comparison of environment-configuration benchmarks.
+
+  Benchmark                                            Instances           Metric                  Process-level
+  INSTALLAMATIC(Milliken et al., 2025)                  40             Success build                    ✗
+  EXECUTIONAGENT(Bouzenia & Pradel, 2025)               50          Success build & test                ✗
+                                                                    Success build & test,
+  EnvBench(Eliseeva et al.)                            994                                              ✗
+                                                                      missing imports
+  SetupBench(Vergopoulos et al., 2025)                  93          Success build & test,               ✗
+                                                                    Success build & test,
+  EnConda-Bench                                        4,201                                            ✓
+                                                                   error detection and fix
+
+
+Data Evaluation. Since our task instances are constructed using LLM, these generated errors may
+not fully reflect the real-world task conditions, so we further verify the data quality. Nevertheless,
+we aim to further verify whether our generated data aligns with the difficulty level of real-world
+environment configuration tasks and reflects human cognitive patterns. To this end, we select ex-
+isting environment configuration benchmarks, whose instances are directly sourced from real-world
+code repositories, and establish a criterion to assess the difficulty level of both these benchmarks
+and our tasks. Difficulty is rated on a scale from 1 (very easy) to 5 (very hard) by human experts
+(see Appendix B for details). The results shown in Table 2 indicate that the difficulty distribution
+and average scores of our tasks closely match those of the real-world instances, demonstrating that
+our dataset possesses realistic applicability and high quality. To verify whether our LLM-generated
+errors reflect real-world distributions, we conducted a blind test with three expert engineers. We
+mixed 50 generated errors with 50 real-world errors collected from GitHub. As shown in Table 3,
+the rate at which engineers misclassified our generated errors as ”Real” (54.7%) is statistically com-
+parable to the identification rate of actual real-world errors (58.0%). This suggests that our synthetic
+errors are effectively indistinguishable from human-authored configuration failures.
+
+Table 2: Difficulty scores of the benchmarks, where easy/med/hard corresponds to 1-2/3/4-5. For
+EnvBench and EnConda-Bench , we sample 100 task instances.
+
+  Benchmark                                             Instances       Mean Score      Easy      Med    Hard
+  INSTALLAMATIC(Milliken et al., 2025)                          40              3.92         12    21        7
+  EXECUTIONAGENT(Bouzenia & Pradel, 2025)                       50              3.85         16    26        8
+  EnvBench(Eliseeva et al.)                                    100              4.08         27    46       27
+  SetupBench(Vergopoulos et al., 2025)                          93              3.78         34    47       12
+  EnConda-Bench                                                100              3.95         30    47       23
+
+
+
+                                                   6
+Published as a conference paper at ICLR 2026
+
+
+
+
+Table 3: Human Evaluation of Error Realism (Confusion Matrix). A high ”Judged as Real” rate for
+LLM-generated errors indicates high realism.
+
+                  Actual Source                    Judged as ”Real”   Judged as ”AI”
+                  Real-World Errors                       58.0%           42.0%
+                  LLM-Generated (Ours)                    54.7%           45.3%
+
+
+3.4     E VALUATION S UITE D ESIGN
+
+After validating benchmark instances, we build an evaluation suite for environment configuration
+agents. Given the README and repository info, the agent plans and executes, producing a trajectory
+from which we extract perception (error diagnoses), feedback (repairs), and a final shell script for
+planning and action. Because a README may contain multiple errors, we compare the agent’s
+predicted error types/descriptions to the gold set and report precision, recall, and F1. We then match
+each predicted error description and fix to the gold answer, and use GPT-4.1-mini as a judge to
+assess consistency and evaluate accuracy. For executability, each script runs in a Docker container
+on a fixed commit. A run is counted as a pass only if the environment is successfully built, the test
+files execute correctly, and the process exits normally. Additionally, we propose an overall data-
+synthesis framework that automatically generates and verifies task instances from repositories, runs
+agents to collect trajectories, and produces evaluations for obtaining final post- and even pre-training
+trajectory data (more information in Appendix C).
+
+
+4       E XPERIMENTS
+
+4.1     BASELINES
+
+We evaluate advanced LLMs and agent frameworks (detailed setting in Appendix D). For founda-
+tion models, we include representative open- and closed-source LLMs: GPT-4.12 , Claude-4-sonnet-
+202505143 , Gemini2.5-Pro4 , and DeepSeek-V3-0324 (Liu et al., 2024a). For agent frameworks, we
+consider three settings: (1) Zero-Shot: no additional agent scaffolding. The model receives the task
+instance, targeted prompting for environment setup, and pointers to the repository’s README and
+directory structure, along with evaluation configuration details (e.g., Ubuntu version), and directly
+produces the setup. (2) Code Agents: specialized software-engineering agents that benefit from
+tool use and planning, often trained or optimized on large SWE workloads. We evaluate OpenHands
+(Wang et al.) and SWE-Agent (Yang et al., 2024), both strong performers on SWE-bench-style
+tasks. (3) Environment-setup Agents: frameworks tailored to environment configuration, includ-
+ing INSTALLAMATIC (Milliken et al., 2025) and Repo2Run (Hu et al., 2025).
+
+4.2     M AIN R ESULTS
+
+We evaluate agents on the environment setup as shown in Table 4. Zero-shot LLMs exhibit high
+recall but low precision in error typing (e.g., GPT-4.1: Rec. score of 90.6 vs Pre. score of 33.4,
+F1 score of 48.8), with weak fix suggestions and poor end-to-end success performance. This in-
+dicates broad but noisy error perception and limited agentic intelligence. In contrast, code agents
+significantly improve error perception and corresponding repair feedback, for instance, OpenHands
++ DeepSeek-V3 achieves F1 score of 58.7 with a description accuracy of 51.9. However, the action
+and feedback abilities are still under exploration, with fix ACC. score of 33.8 and Pass@1 score of
+9.1. Environment configuration agents deliver the largest end-to-end gains, showing better capabil-
+ity to utilize perception and feedback with execution action. We observe that Repo2Run + Claude-4
+reaches F1 score of 60.6, description accuracy of 52.2, fix accuracy of 47.3, and Pass@1 score
+of 22.9, underscoring the value of environment probing perception and failure handling feedback.
+Nonetheless, the persistent gap between description and fix accuracy, and between fix accuracy and
+    2
+      https://openai.com/index/gpt-4-1/
+    3
+      https://www.anthropic.com/news/claude-4
+    4
+      https://deepmind.google/models/gemini/pro/
+
+
+                                                      7
+Published as a conference paper at ICLR 2026
+
+
+
+
+Table 4: Evaluation results across agents and LLMs. Bold: Optimal performance for every setting.
+
+             Agent Capability                      Perception                    Feedback        Feedback and Action         Planning and Action
+                                                   Error type               Error description       Fix suggestion                Execution
+ Framework                 LLM
+                                            Pre.      Rec.        F1                 ACC.               ACC.                           Pass@1
+                                                                    Base Model
+                           GPT-4.1          33.4      90.6      48.8                 39.6               18.2                            1.5
+                           Claude-4         37.1      80.6      50.8                 45.1               28.5                            3.1
+ Zero-Shot                 Gemini2.5-pro    35.2      77.8      48.5                 45.2               25.2                            1.8
+                           DeepSeek-V3      33.2      65.8      44.2                 39.7               22.3                            3.3
+                           GPT-5-Codex      40.5      88.2      55.5                 49.8               32.4                            6.3
+                                                                    Code Agent
+                           GPT-4.1          43.7      83.2      55.3                 49.8               30.7                             7.2
+                           Claude-4         46.4      85.6      58.2                 52.4               34.5                             9.4
+ SWE-Agent                 Gemini2.5-pro    45.1      92.5      56.8                 50.2               32.2                             7.8
+                           DeepSeek-V3      41.2      70.3      51.9                 44.5               27.8                             7.4
+                           GPT-5-Codex      52.1      91.4      66.4                 58.7               41.2                            11.5
+                           GPT-4.1          42.5       72         53.2               46.0                29.1                           8.5
+                           Claude-4         48.0      87.5        60.1               54.2                36.1                           10.6
+ OpenHands
+                           Gemini2.5-pro    45.2      85.2        57.5               51.8                32.3                           8.5
+                           DeepSeek-V3      46.7      93.6        58.7               51.9                33.8                           9.1
+                                                     Environment Configuration Agent
+                           GPT-4.1          37.5      70.4        48.9               45.3                29.1                            5.6
+                           Claude-4         41.9      75.3        53.8               50.7                34.1                            7.9
+ INSTALLAMATIC
+                           Gemini2.5-pro    39.0      72.1        50.6               47.5                30.8                            6.4
+                           DeepSeek-V3      40.7      76.8        53.2               49.3                32.5                            7.1
+                           GPT-4.1          44.2      72.3        54.8               48.5                38.6                           14.1
+                           Claude-4         49.5      77.5        60.6               52.2                47.3                           22.9
+ Repo2Run
+                           Gemini2.5-pro    48.6      79.3        60.1               54.2                45.6                           17.8
+                           DeepSeek-V3      46.3      74.2        56.8               44.6                41.2                           16.2
+ Gemini-CLI                Gemini-2.5-Pro   48.5      94.2      64.0                 54.6               38.9                            13.2
+
+
+
+Pass@1, reveals bottlenecks of the agent in translating correct feedback into robust and valid execu-
+tion actions. To further benchmark the inherent difficulty of environment configuration, we conduct
+an experiment using the original, correct READMEs in Appendix E.5. Our process-level evalua-
+tion of agent trajectories is therefore crucial, which guides targeted improvements rather than only a
+pass rate, which highlights that we need to make better use of feedback information obtained from
+interactions with the environment, to truly enhance the execution capability.
+
+
+
+
+      E1    E2   E4   E6     E7   E8                   E1    E2        E4       E6    E7    E8                  E1   E2      E4   E6     E7     E8
+
+
+           (a) zero-shot                                     (b) openhands                                                (c) repo2run
+
+
+      Figure 5: The statistics of the error numbers of the golden label and the model’s prediction.
+
+
+4.3        E RROR T YPE JUDGMENT A NALYSIS
+
+For each error type, we observe that the total number of predicted errors exceeds the ground truth
+shown in Figure 5(see more detail in Appendix E.1), indicating a conservative strategy with stricter
+checks. Sensitivity to specific error types is uneven: most models tend to overpredict the E1 cate-
+gory. There are also model-specific differences. For example, DeepSeek-V3 predicts very few E6
+cases, fewer even than the ground-truth labels, suggesting under-detection for that error type. Fi-
+nally, many cases are grouped into the catch-all “other” category, making E8 the highest or second-
+highest category. This is undesirable as users expect precise, actionable diagnoses rather than vague
+
+
+                                                                            8
+Published as a conference paper at ICLR 2026
+
+
+
+
+         (a) Zero-Shot                      (b) OpenHands                      (c) INSTALLAMATIC
+
+
+        Figure 6: The illustrations of the error type judgment performance on the F1 score.
+
+
+classifications. Consistent with the above, the overuse of “other” leads to a markedly low F1 score
+on E8 as shown in Figure 11(see more detail in Appendix E.2). Many instances that should belong
+to concrete types are incorrectly assigned to E8, inflating false positives for E8 and depressing recall
+for the true types. This hedging behavior hampers the practical value of error perception and feed-
+back, degrading downstream planning and action. Beyond this, models show small but systematic
+performance differences across specific types. For example, the results show stronger detection for
+command usage and syntax error E2 but weaker for categories like file path error E4 that often de-
+pend on the agent’s system-level understanding of the entire repository and the interaction with the
+environment.
+
+4.4   E FFICIENCY A NALYSIS
+
+We investigate the relationship between output tokens and performance to provide a comprehensive
+assessment of model efficiency. As shown in the Figure 7 (see more detail in Appendix E.3), for the
+accuracy of error descriptions, most models exhibit a clear upward trend as the number of output
+tokens increases. In contrast, for the Pass@1 metric, allocating more tokens does not consistently
+yield improvements. For example, zero-shot Claude-4 uses three times as many tokens as zero-shot
+DeepSeek-V3 yet improves performance by only about 0.2. Notably, in certain agent frameworks
+(e.g., Repo2Run), performance scales more favorably with larger token budgets, indicating compar-
+atively higher efficiency.
+
+
+
+
+         Figure 7: The illustration of the statistics of output token and model performance.
+
+
+4.5   C ASE S TUDY
+
+Beyond the above analyses, we further explore concrete cases to validate the effectiveness of our
+framework and support the claims. As shown in Figure 8, we observe that models sometimes cor-
+
+
+                                                   9
+Published as a conference paper at ICLR 2026
+
+
+
+
+            Consistency of Error Type and Description                                                  Fix Suggestion Evaluation
+                                                                                 Model output:
+ Model output:
+                                                                                 Fix suggestion: E2
+ Error_type: E2
+                                                                                 Error_description: Install from PyPI, the command should be `pip3 install
+ Error_description: The command `pip3 install androidviewclient` installs
+                                                                                 androidviewclient --upgrade`. To install from a locally cloned repository, use
+ the package from the PyPI. For users who want to develop should install
+                                                                                 `pip install .` in the project root directory.
+ from a locally cloned repository.
+                                                                                 Golden answer:
+                                                                                 Fix suggestion: Change the package name in the command from
+ Golden answer:
+                                                                                 `culebra` to `androidviewclient`.
+ Error_type: E2
+                                                                                 LLM Judgement:
+ Error_description: The installation command `pip3 install
+                                                                                 Text 1 provides detailed installation commands, while Text 2 focuses on
+ androidviewclient --update` is incorrect. The `--update` flag is not a valid
+                                                                                 changing the package name from 'culebra' to 'androidviewclient', but
+ pip command for upgrading a package; the correct flag is `--upgrade`.
+                                                                                 the core solution—using the correct package name—is the same."
+
+
+                                                          Judge the Error Correctly but Fail to Fix
+    Model output:
+    Error_type: E6
+    Error_description: The order of operations for virtual environment setup and package installation is incorrect.
+    Fix_suggestion: First, run 'virtualenv env' and 'source env/bin/activate', then run 'pip install -r requirements_debug.txt’.
+    Set_up.sh: ……# 5. Create and activate virtual environment. / source env/bin/activate / # 6. Upgrade pip /. pip install --upgrade pip /. # 7. Install
+    Python dependencies / pip install -r requirements.txt
+
+
+
+         Figure 8: We select some typical cases and provide an analysis of observed phenomena.
+
+
+rectly judge the error type without actually locating the error commands, which undermines sub-
+sequent feedback. We also find that some proposed fixes differ from the golden solution, but our
+evaluation protocol can accommodate such variability, focusing on whether the issue is resolved
+rather than on exact match, thereby supporting the soundness of our methodology. Finally, we ob-
+serve a relatively low pass rate. One key reason is that a single README may contain multiple
+errors, and models often fail to fix all of them. Moreover, during execution, a model may correctly
+diagnose an error and suggest an appropriate fix command, but fail to apply the feedback in the shell
+scripts used for environment setup, or it may introduce new faults. Notably, such errors are likely to
+arise during multi-round agentic iteration, as extensive edits can introduce additional mistakes.
+
+5       C ONCLUSION
+Environment configuration remains a decisive bottleneck for SWE agents. Beyond end-to-end
+benchmarks, we introduce a benchmark that focuses on process-level evaluation, including plan-
+ning, perception-driven diagnosis, feedback-driven repair, and final actions. By injecting realistic
+errors into READMEs and validating their effects in Docker, the automatic data framework we
+propose generates scalable, high-quality task instances for evaluation and rich trajectories that en-
+able training. We conduct experiments on advanced agents, and observe that in error perception,
+the agent demonstrates a certain level of capability, but tends to classify uncertain error types as
+“others”. However, when it comes to specific repair actions, the agent shows limited performance.
+We attribute this limitation to the lack of effective interaction and feedback mechanisms within the
+agent. Although it can identify errors, it struggles to plan the feedback information and interact
+with the real-world environment to provide better repair actions. In the future, enhancing the agent’s
+ability to strengthen its interaction with the environment will be an important research direction.
+
+ACKNOWLEDGMENTS
+This work was supported in part by the New Generation Artificial Intelligence-National Science
+and Technology Major Project (2025ZD0123003), the National Natural Science Foundation of
+China Enterprise Innovation and Development Joint Fund (Artificial Intelligence Field) Key Sup-
+port Projects (U25B2072), the Basic Research Fund of Shenzhen City JCYJ20240813112009013,
+and The Major Key Project of PCL (Grant No. PCL2025A17).
+
+E THICS S TATEMENT
+We introduce a novel benchmark, EnConda-Bench , incorporating a thorough description of
+repository collection, error synthesis, data validation, and filtering. We emphasize that the dataset’s
+
+
+                                                                                10
+Published as a conference paper at ICLR 2026
+
+
+
+
+creation adheres strictly to ethical guidelines. We make sure that all repositories we use comply
+with their respective licenses. Great care has been taken to uphold ethical standards in the dataset,
+employing anonymization, desensitization, and data cleaning. The samples pose no risk to public
+welfare. For all data sourced from these websites, we obtain permission for data usage. Hence, the
+innovative research directions and tasks proposed are ethically harmless to society.
+
+R EFERENCES
+Jacob Austin, Augustus Odena, Maxwell Nye, Maarten Bosma, Henryk Michalewski, David Dohan,
+  Ellen Jiang, Carrie Cai, Michael Terry, Quoc Le, et al. Program synthesis with large language
+  models. arXiv preprint arXiv:2108.07732, 2021.
+Islem Bouzenia and Michael Pradel. You name it, i run it: An llm agent to execute tests of arbitrary
+   projects. Proceedings of the ACM on Software Engineering, 2(ISSTA):1054–1076, 2025.
+Li-Guo Chen, Zheng Xiao, Yi-Jiang Xu, Rui-Chuan An, Xin Wang, Yang-Ning Li, Ying-Hui Li, Yi-
+  Dong Wang, Zheng-Ran Zeng, Qing Gao, et al. Coderankeval: Benchmarking and analyzing llm
+  performance for code ranking. Journal of Computer Science and Technology, 40(5):1220–1233,
+  2025.
+Mark Chen, Jerry Tworek, Heewoo Jun, Qiming Yuan, Henrique Ponde De Oliveira Pinto, Jared
+ Kaplan, Harri Edwards, Yuri Burda, Nicholas Joseph, Greg Brockman, et al. Evaluating large
+ language models trained on code. arXiv preprint arXiv:2107.03374, 2021.
+Jiangshu Du, Yibo Wang, Wenting Zhao, Zhongfen Deng, Shuaiqi Liu, Renze Lou, Henry Peng
+   Zou, Pranav Narayanan Venkit, Nan Zhang, Mukund Srinath, et al. Llms assist nlp researchers:
+   Critique paper (meta-) reviewing. In Proceedings of the 2024 conference on empirical methods
+   in natural language processing, pp. 5081–5099, 2024.
+Aleksandra Eliseeva, Alexander Kovrigin, Ilia Kholkin, Egor Bogomolov, and Yaroslav Zharov.
+  Envbench: A benchmark for automated environment setup. In ICLR 2025 Third Workshop on
+  Deep Learning for Code.
+Angela Fan, Beliz Gokkaya, Mark Harman, Mitya Lyubarskiy, Shubho Sengupta, Shin Yoo, and
+  Jie M Zhang. Large language models for software engineering: Survey and open problems. In
+  2023 IEEE/ACM International Conference on Software Engineering: Future of Software Engi-
+  neering (ICSE-FoSE), pp. 31–53. IEEE, 2023.
+Martin Gruber and Gordon Fraser. Flapy: Mining flaky python tests at scale. In 2023
+ IEEE/ACM 45th International Conference on Software Engineering: Companion Proceedings
+ (ICSE-Companion), pp. 127–131. IEEE, 2023.
+Xinshuai Guo, Jiayi Kuang, Linyue Pan, Yinghui Li, Yangning Li, Hai-Tao Zheng, Ying Shen,
+  Di Yin, and Xing Sun. Evoconfig: Self-evolving multi-agent systems for efficient autonomous
+  environment configuration. arXiv preprint arXiv:2601.16489, 2026.
+Junda He, Christoph Treude, and David Lo. Llm-based multi-agent systems for software engineer-
+  ing: Literature review, vision, and the road ahead. ACM Transactions on Software Engineering
+  and Methodology, 34(5):1–30, 2025.
+Dan Hendrycks, Steven Basart, Saurav Kadavath, Mantas Mazeika, Akul Arora, Ethan Guo, Collin
+  Burns, Samir Puranik, Horace He, Dawn Song, et al. Measuring coding challenge competence
+  with apps. In Thirty-fifth Conference on Neural Information Processing Systems Datasets and
+  Benchmarks Track (Round 2).
+Ruida Hu, Chao Peng, Xinchen Wang, and Cuiyun Gao. An llm-based agent for reliable docker
+  environment configuration. arXiv preprint arXiv:2502.13681, 2025.
+Shulin Huang, Shirong Ma, Yinghui Li, Mengzuo Huang, Wuhe Zou, Weidong Zhang, and Haitao
+  Zheng. Lateval: An interactive llms evaluation benchmark with incomplete information from
+  lateral thinking puzzles. In Proceedings of the 2024 Joint International Conference on Com-
+  putational Linguistics, Language Resources and Evaluation (LREC-COLING 2024), pp. 10186–
+  10197, 2024.
+
+
+                                                 11
+Published as a conference paper at ICLR 2026
+
+
+
+
+Naman Jain, King Han, Alex Gu, Wen-Ding Li, Fanjia Yan, Tianjun Zhang, Sida Wang, Armando
+  Solar-Lezama, Koushik Sen, and Ion Stoica. Livecodebench: Holistic and contamination free
+  evaluation of large language models for code. In The Thirteenth International Conference on
+  Learning Representations.
+Naman Jain, Manish Shetty, Tianjun Zhang, King Han, Koushik Sen, and Ion Stoica. R2E: turning
+  any github repository into a programming agent environment. In Forty-first International Con-
+  ference on Machine Learning, ICML 2024, Vienna, Austria, July 21-27, 2024. OpenReview.net,
+  2024. URL https://openreview.net/forum?id=kXHgEYFyf3.
+Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir Press, and Karthik R.
+  Narasimhan. Swe-bench: Can language models resolve real-world github issues? In The
+  Twelfth International Conference on Learning Representations, ICLR 2024, Vienna, Austria,
+  May 7-11, 2024. OpenReview.net, 2024. URL https://openreview.net/forum?id=
+  VTF8yNQM66.
+Jiayi Kuang, Haojing Huang, Yinghui Li, Xinnian Liang, Zhikun Xu, Yangning Li, Xiaoyu Tan,
+   Chao Qu, Meishan Zhang, Ying Shen, and Philip S. Yu. Atomic thinking of llms: Decoupling
+   and exploring mathematical reasoning abilities. CoRR, abs/2509.25725, 2025a. doi: 10.48550/
+   ARXIV.2509.25725. URL https://doi.org/10.48550/arXiv.2509.25725.
+Jiayi Kuang, Ying Shen, Jingyou Xie, Haohao Luo, Zhe Xu, Ronghao Li, Yinghui Li, Xianfeng
+   Cheng, Xika Lin, and Yu Han. Natural language understanding and inference with MLLM in
+   visual question answering: A survey. ACM Comput. Surv., 57(8):190:1–190:36, 2025b. doi:
+   10.1145/3711680. URL https://doi.org/10.1145/3711680.
+Yangning Li, Yinghui Li, Xinyu Wang, Yong Jiang, Zhen Zhang, Xinran Zheng, Hui Wang, Hai-Tao
+  Zheng, Philip S Yu, Fei Huang, et al. Benchmarking multimodal retrieval augmented generation
+  with dynamic vqa dataset and self-adaptive planning agent. arXiv preprint arXiv:2411.02937,
+  2024a.
+Yangning Li, Tingwei Lu, Yinghui Li, Yankai Chen, Wei-Chieh Huang, Wenhao Jiang, Hui Wang,
+  Hai-Tao Zheng, and Philip S Yu. Teaching according to talents! instruction tuning llms with
+  competence-aware curriculum learning. In Findings of the Association for Computational Lin-
+  guistics: EMNLP 2025, pp. 11724–11741, 2025a.
+Yangning Li, Weizhi Zhang, Yuyao Yang, Wei-Chieh Huang, Yaozu Wu, Junyu Luo, Yuanchen Bei,
+  Henry Peng Zou, Xiao Luo, Yusheng Zhao, et al. Towards agentic rag with deep reasoning: A
+  survey of rag-reasoning systems in llms. arXiv preprint arXiv:2507.09477, 2, 2025b.
+Yinghui Li, Qingyu Zhou, Yangning Li, Zhongli Li, Ruiyang Liu, Rongyi Sun, Zizhen Wang, Chao
+  Li, Yunbo Cao, and Hai-Tao Zheng. The past mistake is the future wisdom: Error-driven con-
+  trastive probability optimization for chinese spell checking. In Findings of the Association for
+  Computational Linguistics: ACL 2022, pp. 3202–3213, 2022.
+Yinghui Li, Haojing Huang, Shirong Ma, Yong Jiang, Yangning Li, Feng Zhou, Hai-Tao Zheng,
+  and Qingyu Zhou. On the (in) effectiveness of large language models for chinese text correction.
+  arXiv preprint arXiv:2307.09007, 2023.
+Yinghui Li, Zishan Xu, Shaoshen Chen, Haojing Huang, Yangning Li, Shirong Ma, Yong Jiang,
+  Zhongli Li, Qingyu Zhou, Hai-Tao Zheng, et al. Towards real-world writing assistance: A chinese
+  character checking benchmark with faked and misspelled characters. In Proceedings of the 62nd
+  Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers), pp.
+  8656–8668, 2024b.
+Yinghui Li, Qingyu Zhou, Yuanzhen Luo, Shirong Ma, Yangning Li, Hai-Tao Zheng, Xuming Hu,
+  and Philip S Yu. When llms meet cunning texts: A fallacy understanding benchmark for large lan-
+  guage models. Advances in Neural Information Processing Systems, 37:112433–112458, 2024c.
+Yinghui Li, Haojing Huang, Jiayi Kuang, Yangning Li, Shu-Yu Guo, Chao Qu, Xiaoyu Tan,
+  Hai-Tao Zheng, Ying Shen, and Philip S. Yu. Refine knowledge of large language mod-
+  els via adaptive contrastive learning. In The Thirteenth International Conference on Learn-
+  ing Representations, ICLR 2025, Singapore, April 24-28, 2025. OpenReview.net, 2025c. URL
+  https://openreview.net/forum?id=HqjRlT65WX.
+
+
+                                               12
+Published as a conference paper at ICLR 2026
+
+
+
+
+Yinghui Li, Jiayi Kuang, Haojing Huang, Zhikun Xu, Xinnian Liang, Yi Yu, Wenlian Lu, Yangn-
+  ing Li, Xiaoyu Tan, Chao Qu, Ying Shen, Hai-Tao Zheng, and Philip S. Yu. One example
+  shown, many concepts known! counterexample-driven conceptual reasoning in mathematical
+  llms. In Aarti Singh, Maryam Fazel, Daniel Hsu, Simon Lacoste-Julien, Felix Berkenkamp,
+  Tegan Maharaj, Kiri Wagstaff, and Jerry Zhu (eds.), Forty-second International Conference on
+  Machine Learning, ICML 2025, Vancouver, BC, Canada, July 13-19, 2025, volume 267 of
+  Proceedings of Machine Learning Research. PMLR / OpenReview.net, 2025d. URL https:
+  //proceedings.mlr.press/v267/li25ax.html.
+Yinghui Li, Shang Qin, Jingheng Ye, Haojing Huang, Yangning Li, Shu-Yu Guo, Libo Qin, Xuming
+  Hu, Wenhao Jiang, Hai-Tao Zheng, et al. Rethinking the roles of large language models in chinese
+  grammatical error correction. In Proceedings of the 63rd Annual Meeting of the Association for
+  Computational Linguistics (Volume 6: Industry Track), pp. 553–567, 2025e.
+Aixin Liu, Bei Feng, Bing Xue, Bingxuan Wang, Bochao Wu, Chengda Lu, Chenggang Zhao,
+  Chengqi Deng, Chenyu Zhang, Chong Ruan, et al. Deepseek-v3 technical report. arXiv preprint
+  arXiv:2412.19437, 2024a.
+Tianyang Liu, Canwen Xu, and Julian J. McAuley. Repobench: Benchmarking repository-level
+  code auto-completion systems. In The Twelfth International Conference on Learning Rep-
+  resentations, ICLR 2024, Vienna, Austria, May 7-11, 2024. OpenReview.net, 2024b. URL
+  https://openreview.net/forum?id=pPjZIOuQuF.
+Tingwei Lu, Yangning Li, Liyuan Wang, Binghuai Lin, Jiwei Tang, Qingsong Lv, Wanshi Xu, Hai-
+  Tao Zheng, Yinghui Li, Xin Su, et al. Lsr-mcts: Alleviating long range dependency in code
+  generation. arXiv preprint arXiv:2504.07433, 2025a.
+Tingwei Lu, Yangning Li, Liyuan Wang, Binghuai Lin, Jiwei Tang, Wanshi Xu, Hai-Tao Zheng,
+  Yinghui Li, Bingxu An, Zhao Wei, et al. From token to line: Enhancing code generation with a
+  long-term perspective. arXiv e-prints, pp. arXiv–2504, 2025b.
+Chunyu Miao, Henry Peng Zou, Yangning Li, Yankai Chen, Yibo Wang, Fangxin Wang, Yifan
+  Li, Wooseong Yang, Bowei He, Xinni Zhang, et al. Recode-h: A benchmark for research code
+  development with interactive human feedback. arXiv preprint arXiv:2510.06186, 2025.
+Louis Milliken, Sungmin Kang, and Shin Yoo. Beyond pip install: Evaluating llm agents for the
+  automated installation of python projects. In 2025 IEEE International Conference on Software
+  Analysis, Evolution and Reengineering (SANER), pp. 1–11. IEEE, 2025.
+Youtu-LLM Team. Youtu-llm: Unlocking the native agentic potential for lightweight large language
+  models. CoRR, abs/2512.24618, 2025. doi: 10.48550/ARXIV.2512.24618. URL https://
+  doi.org/10.48550/arXiv.2512.24618.
+Konstantinos Vergopoulos, Mark Niklas Müller, and Martin Vechev. Automated benchmark gener-
+  ation for repository-level coding tasks. arXiv preprint arXiv:2503.07701, 2025.
+Xingyao Wang, Boxuan Li, Yufan Song, Frank F Xu, Xiangru Tang, Mingchen Zhuge, Jiayi Pan,
+  Yueqi Song, Bowen Li, Jaskirat Singh, et al. Openhands: An open platform for ai software
+  developers as generalist agents. In The Thirteenth International Conference on Learning Repre-
+  sentations.
+Xingyao Wang, Boxuan Li, Yufan Song, Frank F Xu, Xiangru Tang, Mingchen Zhuge, Jiayi Pan,
+  Yueqi Song, Bowen Li, Jaskirat Singh, et al. Opendevin: An open platform for ai software
+  developers as generalist agents. arXiv preprint arXiv:2407.16741, 3, 2024.
+Chunqiu Steven Xia, Yinlin Deng, Soren Dunn, and Lingming Zhang. Agentless: Demystifying
+  llm-based software engineering agents. arXiv preprint arXiv:2407.01489, 2024.
+Zhikun Xu, Yinghui Li, Ruixue Ding, Xinyu Wang, Boli Chen, Yong Jiang, Haitao Zheng, Wen-
+  lian Lu, Pengjun Xie, and Fei Huang. Let llms take on the latest challenges! a chinese dynamic
+  question answering benchmark. In Proceedings of the 31st International Conference on Compu-
+  tational Linguistics, pp. 10435–10448, 2025.
+
+
+                                               13
+Published as a conference paper at ICLR 2026
+
+
+
+
+John Yang, Carlos E Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao, Karthik Narasimhan,
+  and Ofir Press. Swe-agent: Agent computer interfaces enable software engineering language
+  models. arXiv preprint arXiv.2405.15793, 2024.
+John Yang, Kilian Lieret, Carlos E Jimenez, Alexander Wettig, Kabir Khandpur, Yanzhe Zhang,
+  Binyuan Hui, Ofir Press, Ludwig Schmidt, and Diyi Yang. Swe-smith: Scaling data for software
+  engineering agents. arXiv preprint arXiv:2504.21798, 2025.
+Jingheng Ye, Yong Jiang, Xiaobin Wang, Yinghui Li, Yangning Li, Pengjun Xie, and Fei Huang.
+   Productagent: Benchmarking conversational product search agent with asking clarification ques-
+   tions. In Proceedings of the 2025 Conference on Empirical Methods in Natural Language Pro-
+   cessing: Industry Track, pp. 383–398, 2025.
+Tianyu Yu, Chengyue Jiang, Chao Lou, Shen Huang, Xiaobin Wang, Wei Liu, Jiong Cai, Yangning
+  Li, Yinghui Li, Kewei Tu, et al. Seqgpt: An out-of-the-box large language model for open do-
+  main sequence understanding. In Proceedings of the AAAI Conference on Artificial Intelligence,
+  volume 38, pp. 19458–19467, 2024.
+Kechi Zhang, Jia Li, Ge Li, Xianjie Shi, and Zhi Jin. Codeagent: Enhancing code generation with
+  tool-integrated agent systems for real-world repo-level coding challenges. In Proceedings of the
+  62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers),
+  pp. 13643–13658, 2024a.
+Weizhi Zhang, Yuanchen Bei, Liangwei Yang, Henry Peng Zou, Peilin Zhou, Aiwei Liu, Yinghui Li,
+ Hao Chen, Jianling Wang, Yu Wang, et al. Cold-start recommendation towards the era of large lan-
+ guage models (llms): A comprehensive survey and roadmap. arXiv preprint arXiv:2501.01945,
+ 2025.
+Yuntong Zhang, Haifeng Ruan, Zhiyu Fan, and Abhik Roychoudhury. Autocoderover: Autonomous
+  program improvement. In Proceedings of the 33rd ACM SIGSOFT International Symposium on
+  Software Testing and Analysis, pp. 1592–1604, 2024b.
+
+
+A     DATA C ONSTRUCTION
+A.1   R EPOSITORY S ELECTION
+
+We focused on Python repositories given their dominance in the ecosystem (over 21M repositories
+on GitHub). To ensure benchmark quality, we conduct:
+
+      1. Selection Criteria: We adopted the criteria of 10+ stars, 1000+ commits, and 10+ closed
+         issues based on established practices in software engineering research. These metrics serve
+         as proxies for repository maturity, active maintenance, and community relevance, ensuring
+         we benchmark on meaningful projects rather than toy examples.
+      2. Filtering Pipeline: We strictly filtered for repositories with precise READMEs located in
+         the root directory to minimize ambiguity.
+      3. Rigorous Verification: The ”manual checking” involved *3 expert engineers. They manu-
+         ally attempted to set up the environment following the original READMEs. Any repository
+         that failed to build or had ambiguous instructions was strictly removed. This ensures that
+         every Ground Truth in our benchmark is guaranteed to be executable.
+
+Beyond the filtering criteria outlined in Section 3.2, we selected repositories primarily from ex-
+isting, human-validated, and pre-filtered benchmarks to ensure the originals are reliably buildable.
+This choice is crucial because our error synthesis procedure treats the unmodified README as
+the ground truth; consequently, the README must be correct and actionable. To that end, we en-
+gaged professional annotators to perform manual environment setup, removing repositories whose
+READMEs were themselves erroneous or whose dependencies were incomplete, thereby preserv-
+ing high-quality baselines. We further verified that all selected repositories carry licenses permitting
+non-restrictive research use: most adopt permissive licenses (e.g., BSD, MIT, Apache), while the
+remainder fall under copyleft licenses (e.g., GPL), which are compatible with our intended research
+
+                                                  14
+Published as a conference paper at ICLR 2026
+
+
+
+
+scenarios. We also reviewed repositories under custom licenses and confirmed their suitability for
+the uses contemplated in this study. A promising direction for future work is to broaden repository
+coverage to include codebases written in a wider range of programming languages, extending the
+evaluation to environment configuration tasks across more language ecosystems.
+
+A.2    E RROR T YPE D EFINITION
+
+Taxonomy of Common Environment-Configuration Errors To ensure our error taxonomy cov-
+ers real-world failure modes, we adopted a multi-source derivation process. First, we surveyed
+existing empirical studies on configuration errors to identify historical patterns. Second, we mined
+common issues from developer communities like StackOverflow and GitHub. Finally, we refined
+the taxonomy through interviews with five expert engineers (10+ years of experience), merging cor-
+related types and removing non-typical ones. This process resulted in the six defined error types,
+with an ”Other” category to capture long-tail distributions.
+Guided by failure modes frequently encountered when configuring execution environments from
+software repositories, we define a six-type taxonomy intended to cover the vast majority of practical
+issues while maintaining clear, operational boundaries between categories. The scheme is designed
+to support consequent error generation, and the set is comprehensive for routine evaluation and error
+synthesis.
+
+Table 5: Error taxonomy for repository environment configuration. Identifiers are retained from our
+internal schema and are non-contiguous by design.
+
+ ID             Name                           Definition
+  E1            Dependency Installation        Errors related to system or Python dependency
+                Error                          installation steps, including missing dependencies,
+                                               unnecessary dependencies, or version errors.
+  E2            Command Usage or               Errors caused by incorrect commands, invalid
+                Syntax Error                   parameters, or improper syntax causing execution
+                                               failure.
+  E4            File Path or Missing File      Errors where dependency file paths are incorrect or
+                Error                          referenced files do not exist.
+  E6            Logical Order Error            Errors caused by incorrect execution order of
+                                               installation steps, such as installing pip
+                                               dependencies before creating a virtual environment.
+  E7            Version Compatibility          Errors caused by unspecified Python or dependency
+                Error                          versions, version conflicts, or incompatibilities.
+  E8            Other Miscellaneous            Other uncategorized errors, such as messy
+                Errors                         formatting, missing critical explanations, or unclear
+                                               descriptions.
+
+
+Examples
+
+   • E1 Typical symptoms include package-not-found errors (e.g., 404 on indexes or channels),
+     missing system libraries (e.g., OpenSSL, GCC toolchains), or failing installers (apt/conda/pip).
+   • E2 Often manifests as immediate termination with usage messages or exit code 2, invalid or
+     deprecated flags, shell quoting/escaping errors, or invoking commands from the wrong work-
+     ing directory.
+   • E4 Common signals are “No such file or directory,” misspelled filenames, incorrect relative
+     paths, or reliance on artifacts not checked into version control.
+   • E6 Symptoms include installing into an inactive environment, failing to source activation
+     scripts before use, or attempting builds before installing toolchains.
+
+
+                                                 15
+Published as a conference paper at ICLR 2026
+
+
+
+
+   • E7 Presents as solver conflicts, runtime ImportErrors due to ABI/GLIBC/CUDA mis-
+     matches, or subtle behavior differences across Python or library minor versions.
+
+   • E8 Catch-all for issues outside the above scopes, such as incomplete or ambiguous instruc-
+     tions, inconsistent naming, or extraneous formatting that obscures required steps; curators
+     should use this sparingly and prefer specific categories when feasible.
+
+
+A.3   E RROR G ENERATION
+
+We use Claude-4-sonnet and Gemini 2.5-pro together to generate errors. We input the original
+README file, the desired types of errors to insert, the number of errors per README, the desired
+number of output README files, and a list of error type definitions, and then have them output the
+following:
+
+• Erroneous README (Markdown or RST file)
+
+• List (JSON format):
+
+   – Readme id
+   – Error type
+   – Error description (natural language)
+   – Candidate fix suggestions (operational tips)
+   – ground truth of fix answer (golden answer)
+
+Here is the instruction for error generation:
+
+    Prompt for Error Synthesis
+    You are a professional environment setup engineer and the README text
+    modifier.
+    You receive the following inputs:
+
+    - A correct README markdown file located at path: {readme_path}.
+    - A list of error types to inject, chosen from the following:
+
+    {error_types_str}
+    - Number of errors to insert per README: {errors_per_readme}.
+    - Number of distinct erroneous README markdown files to output:
+    {num_readmes}.
+
+    Task:
+
+    Please generate {num_readmes} distinct erroneous README markdown files
+    by minimally modifying the original README. Keep as much of the
+    original README the same as possible, and only inject errors
+    by changing or adding a very small number of sentences (usually 1 or 2)
+    to introduce the requested error types.
+
+    For each generated erroneous README file, output the following parts:
+
+    1. The full erroneous README markdown text, preserving all original
+    formatting and content except the minimal injected errors.
+    2. A JSON metadata block describing all inserted errors, with the
+    structure:
+
+
+
+
+                                                16
+Published as a conference paper at ICLR 2026
+
+
+
+
+   Prompt for Error Synthesis
+
+   ‘‘‘json
+   {{
+      "readme": "readme_{{index}}",
+      "errors": [
+        {{
+          "error_type": "<error type code e.g., E1>",
+          "error_description": "<brief description of the introduced error
+          in this README>",
+          "correction_candidates": [
+             "<candidate fix #1>",
+             "<candidate fix #2>"
+          ],
+          "golden_answer": "<precise correction to fix the error>"
+        }}
+      ]
+   }}
+   ‘‘‘
+
+   Please output results for all {num_readmes} files in this format,
+   separated by a line of exactly three dashes (---):
+   ---
+   # Erroneous README {{index}}
+   <full markdown text>
+
+   ---
+   ‘‘‘json
+   {{
+      "readme": "readme_{{index}}",
+      "errors": [
+        ...
+
+      ]
+   }}
+   ‘‘‘
+   ---
+   Additional notes:
+   - Ensure JSON blocks are enclosed exactly by triple backticks
+   and labeled as json.
+   - Maintain overall readability and realistic style.
+   - Output the markdown and JSON blocks exactly as specified, with no
+   extra text or
+   commentary.
+   - The original README content, not injected errors, must remain
+   unchanged.
+
+   End of instructions.
+
+
+
+
+A.4   AUTOMATIC VALIDATION
+
+
+After generating the erroneous README file, as in the formal evaluation process, we used GPT-
+4.1-mini to generate a shell script based on the given README and the directory structure of the
+repository. This script was then run within Docker to verify whether the environment could be
+successfully built. We instructed the model to strictly follow the instructions in the README when
+generating the script, without making any modifications or corrections, to ensure accurate evaluation
+results. The specific prompt used is as follows:
+
+
+                                                 17
+Published as a conference paper at ICLR 2026
+
+
+
+
+    Prompt for Generating Shell for Validation
+    You are given the README of a Python project and the directory
+    structure of this repository. Please output ONLY one complete
+    bash shell script that automates environment setup for this
+    project on Ubuntu 22.04. Do not include any explanations or
+    markdown, just the script content.
+
+    Requirements for the script:
+    - Create and activate a new Python virtual environment using Miniconda
+    inside the project directory (e.g., ./env or ./venv name).
+    - Install any required system packages and Python packages inferred
+    from the README.
+    - Install Python dependencies (infer from README; if requirements.txt/
+    pyproject.toml is expected, handle both).
+    - Install the project in editable mode (pip install -e .)
+    if applicable.
+    - You must run the test suite to verify setup (pytest, or whatever
+    is indicated/inferred).
+    - Start with a shebang (#!/usr/bin/env bash) and use
+    ’set -euo pipefail’.
+
+
+
+    Prompt for Generating Shell for Validation
+    Attention: You don’t have to ensure that the generated Shell script
+    will definitely configure successfully, but **make sure that the
+    Shell script is totally consistent with the contents of the
+    README**. Do not make any changes!
+    Assume you execute all commands from the project root directory.
+
+
+A.5   LLM AS JUDGE TO VALIDATE
+
+We further annotate each error using GPT-4.1-mini to ensure that the final generated errors are valid.
+We input the error’s README, a JSON file containing the error annotation, the error definition, and
+the basic Dockerfile design for our environment configuration. We ask GPT-4.1-mini to check the
+following: (1) Is the error type classification accurate? If not, suggest a corrected type. (2) Is this
+error described in the README? (3) Is this error valid? We consider an error valid only if it truly
+prevents a step in the environment configuration from succeeding, and its fix allows the configuration
+to execute correctly. (4) Is the standard solution for this error correct? After this screening, we
+discard all READMEs corresponding to invalid errors. The specific prompt is as follows:
+
+    Prompt for LLM as Judge to Filter the Valid Error README
+    SYSTEM_PROMPT
+    You are a strict checker for environment-setup. Output only N lines of
+    minified JSON objects, one per error, exactly matching the schema
+    below. No explanations, no prose, no code fences, no blank lines,
+    no trailing commas.
+
+    DEVELOPER_PROMPT
+    Task:
+    For each error in errors_json.errors (in order), decide:
+    - error_type_judgment: does error_type match error_description per
+    definitions? If false, set error_type_modify to the single best-
+    matching type; else "".
+    - error_readme_cr: does the README text actually contain the erroneous
+    content (wrong command/flag/version/path/module, wrong venv order)
+    or a required omission that would be needed to succeed?
+    - answer_judgment: would golden_answer remove the root cause of this
+    error?
+
+
+
+                                                  18
+Published as a conference paper at ICLR 2026
+
+
+
+
+    Prompt for LLM as Judge to Filter the Valid Error README
+    - error_valid: will this error break setup until fixed under the given
+    environment
+    assumptions and success criteria (install command errors, dependency
+    resolution
+    conflict, ImportError of a required library, unusable environment due
+    to venv misuse)? False for cosmetic/optional issues or if uncertain.
+    Use only:
+    - readme_text
+    - error_definitions
+    - errors_json
+    - environment assumptions/success criteria
+    Be conservative if context is missing. Preserve input order.
+
+    Output schema (one line per error)
+    {"id":"<readme_id>#<zero_based_index>",
+    "error_type_judgment":true|false,"error_type_modify":"E? or empty
+    string",
+    "error_readme_cr":true|false,"answer_judgment":true|false,"error_valid
+    ":true|false}
+    Rules
+    - error_type_judgment: compare strictly with provided definitions;
+    if multiple types fit, choose the most specific root-cause category.
+    - error_readme_cr: true only if the README substantiates the error;
+    for omissions,
+    true only if the missing step/dependency is clearly required to
+    succeed.
+    - answer_judgment: golden_answer must directly fix the error; being in
+    correction_candidates is not sufficient.
+    - error_valid: true for invalid flags/options, incompatible/blocked
+    pins, missing essential deps, wrong commands/paths/modules,
+    critical venv misuse/order; false for stylistic advice or
+    speculative failures.
+
+    Expected model output (one line per error, in order):
+    {"id":"<readme_id>#0","error_type_judgment":true,
+    "error_type_modify":"","error_readme_cr":true,"answer_judgment":
+    true,"error_valid":true}
+
+
+B    D IFFICULTY R ATE
+Because our task instances incorporate error injection into existing README files using LLM, we
+wanted to verify whether these generated task instances reflect the challenges encountered in real-
+world environment configuration, thus possessing characteristics similar to real-world environment
+setup tasks. Therefore, we selected several benchmarks that collect task instances directly from real-
+world code repositories, including INSTALLAMATIC Bench, ExecutionAgent Bench, EnvBench,
+and SetupBench, and compared their difficulty scores with our benchmark. For EnvBench and our
+benchmark, we sampled 100 task instances each; for the other benchmarks, we scored all available
+instances. By analyzing the distribution of difficulty scores, we can assess whether the methods
+used in our benchmark align with those used in real-world task instances. Specifically, we used
+a 1-5 scale, where 1 is very easy, 2 is easy, 3 is moderate, 4 is difficult, and 5 is very difficult.
+We invited professional annotators to score the selected task instances, considering factors such as
+the clarity and completeness of the instructions in the README, whether the commands execute
+directly, whether additional files or pages need to be consulted, and the number of dependencies that
+need to be considered.
+
+C    T RAJECTORY T RAINING DATA G ENRATION F RAMEWORK
+We have automated the process of generating environment configuration task instances and de-
+signed a comprehensive evaluation suite that allows agents to execute these task instances, capture
+
+
+                                                 19
+Published as a conference paper at ICLR 2026
+
+
+
+
+    1. Repository Selection
+
+                            Selection Criteria
+           Github             ✓   10+ Star
+                                                                           Execution                   High-quality
+          Repository          ✓   10+ issue                                 Check                      Repository
+                              ✓   1000+ commit
+
+
+
+
+    2. Error Readme Generation
+                              Error Type Definition
+                               Dep endency In stallation E rror
+
+          README in            Command Usage or Syntax Erro r
+                                                                                    LLMs Synthesize            Error README
+          Repository           File Path or Missing File E rror                                                  Instances
+                                                                                        Errors
+                               Logical Order Erro r
+                               Versio n Compatibility Error
+                               Other Miscellaneous Error s
+
+
+
+
+     3. Data Validation
+
+
+     Error README              Generate                       Valid Task                                         Valid Task
+                                                                                          LLM Filter
+       Instances              Setup shell                     Instances                                          Instances
+
+
+
+
+         Execution
+         Dockerfile
+
+
+    4. Trajectory Generation
+
+
+    Valid Task Instances
+          Repository
+                                                 Agent                     Execution                              Trajectory
+                                         Attempts to configure                                  Evaluate
+           README                            environment                   Trajectory                                 Traing data
+
+          Dockerfile
+
+
+
+        Figure 9: The overall data synthesis framework of trajectory training data generation.
+
+
+
+their execution trajectories, and perform evaluations. Therefore, we can build a complete synthetic
+data framework based on this to generate synthetic trajectory data representing both successful and
+failed agent executions of these environment configuration tasks. This can efficiently produce large
+amounts of trajectory data for model fine-tuning or large-scale pre-training, provided that a sufficient
+quantity of high-quality original repository data is available. The specific data generation process is
+illustrated in the Figure 9.
+
+
+
+D     E XPERIMENT S ETTINGS
+
+When the agent is tasked with configuring the environment, we provide instructions including the
+repository directory information, README information, and the basic environment requirements.
+We also outline a feasible workflow for the agent to follow, ensuring that the entire environment
+configuration adheres to the specified standards. We require the agent to explicitly identify any
+errors during execution, and to perform unit tests after completing the environment configuration to
+verify its success. The specific prompt is as follows:
+
+
+                                                                  20
+Published as a conference paper at ICLR 2026
+
+
+
+
+   Prompt for Agent to Execute the Environment Configuration
+   You are an expert Python environment setup assistant. Your task is to
+   analyze README files, detect potential errors in environment setup
+   instructions, and provide comprehensive solutions.
+
+   Given a README file, you should:
+
+   1. **Error Detection and Analysis**: Carefully analyze the README
+   for potential errors in environment setup instructions, including:
+      - E1: Dependency Installation Error (missing dependencies,
+      unnecessary dependencies, or version errors)
+      - E2: Command Usage or Syntax Error (incorrect commands, i
+      nvalid parameters, or improper syntax)
+      - E4: File Path or Missing File Error (incorrect dependency
+      file paths or referenced files that do not exist)
+      - E6: Logical Order Error (incorrect execution order of
+      installation steps)
+      - E7: Version Compatibility Error (unspecified Python or
+      dependency versions, version conflicts, or incompatibilities)
+      - E8: Other Miscellaneous Errors (messy formatting, missing
+      critical explanationsand or unclear descriptions)
+
+   2. **Error Analysis Output**: First, output a JSON object containing
+   your error analysis with the following structure:
+   ‘‘‘json
+   {{
+     "detected_errors": [
+        {{
+           "error_type": "E1|E2|E4|E6|E7|E8",
+           "error_description": "Detailed description of the error found",
+           "fix_suggestion": "Specific suggestion on how to fix this error"
+        }}
+     ]
+   }}
+   ‘‘‘
+   3. **Environment Setup Script**: After the error analysis, create a
+   comprehensive shell script that:
+       - Fixes all detected errors
+       - Sets up the environment correctly
+       - Handles common Python environment setup patterns (pip, conda,
+       poetry, etc.)
+       - Includes error handling and verification steps
+
+   Your response should contain:
+   1. The JSON error analysis (wrapped in ‘‘‘json code blocks)
+   2. The corrected shell script (wrapped in ‘‘‘bash code blocks)
+
+   Technical requirements:
+   - Always start by examining the repository structure to locate the
+     dependency
+   - Check for Python version requirements and use pyenv for version
+     management
+   - Identify the dependency manager (pip, Poetry, etc.) and use it
+     appropriately
+
+
+
+
+                                               21
+Published as a conference paper at ICLR 2026
+
+
+
+
+         Prompt for Agent to Execute the Environment Configuration
+
+         - Handle system-level dependencies with apt-get
+         - Ensure proper virtual environment setup
+         - Include verification steps to confirm successful installation
+         - Use non-interactive commands (e.g., ‘apt-get install -y‘)
+         - Install from local repository, not PyPI packages
+
+         ## Repository Structure:
+         {file_structure}
+
+         ## README Content:
+         {readme_content}
+
+         Please analyze the above README file and provide your response
+         in the specific format.
+
+
+
+E         A DDITIONAL E XPERIMENT R ESULTS
+
+E.1        A DDITIONAL R ESULTS OF THE S TATISTICS OF E RROR J UDGMENT N UMBER
+
+We counted the number of errors in the agent’s output and compared it with the number of errors in
+the correct answer. The complete results are shown in Figure 10. Overall, the results still indicate
+that the agent tends to produce more incorrect judgments than the correct answer, employing a more
+stringent strategy.
+
+
+
+
+    E1    E2    E4   E6    E7   E8   E1   E2   E4   E6   E7   E8   E1     E2   E4   E6   E7   E8      E1   E2   E4   E6   E7   E8         E1    E2   E4   E6   E7   E8
+
+
+
+
+    (a) Zero-Shot                    (b) Swe-Agent                 (c) OpenHands                    (d) INSTALLAMATIC                          (e) Repo2Run
+
+                          Figure 10: The complete results of the statistics of error judgment number.
+
+
+E.2        A DDITIONAL R ESULTS OF ERROR TYPE JUDGMENT PERFORMANCE
+
+
+
+
+                                                                                                                                    E1
+
+
+
+
+               (a) Zero-Shot              (b) Swe-Agent                 (c) OpenHands              (d) INSTALLAMATIC                     (e) Repo2Run
+
+
+               Figure 11: The illustrations of the error type judgment performance on the F1 score.
+
+
+
+E.3        A DDITIONAL R ESULTS OF THE S TATISTICS OF M ODEL O UTPUT T OKEN
+
+We analyzed the relationship between the number of tokens generated by the agent model and its
+performance across various metrics, in order to further evaluate the efficiency of different models.
+The complete statistical results for these different metrics are shown here.
+
+
+                                                                                22
+Published as a conference paper at ICLR 2026
+
+
+
+
+               Figure 12: The complete results of the statistics of model output token.
+
+
+
+E.4   I MPACT OF E RROR C OUNT (D IFFICULTY ).
+
+We analyzed model performance across different difficulty levels based on the number of injected
+errors. As presented in Table 6, the F1-score exhibits an ”inverted-U” trend, typically peaking at
+Level 5 or 7. At lower levels (L1-L3), models tend to hallucinate additional errors, resulting in
+low precision. Conversely, at high levels (L10), while precision improves, recall drops significantly
+as models struggle to identify every error in highly defective files. This confirms that moderate
+complexity (L5-L7) represents the ”sweet spot” for current agents.
+
+Table 6: Ablation Study on Error Difficulty Levels. Metrics are reported as Precision / Recall /
+F1-Score.
+
+ Model                  Level 1              Level 3              Level 5            Level 7         Level 10
+ GPT-4.1            27.6/40.2/32.7        38.7/46.4/42.2      74.2/44.6/55.7     84.2/35.0/49.4    88.4/20.6/33.4
+ Claude-4-sonnet    29.3/41.6/34.4        47.8/28.8/36.0      74.6/38.5/50.8     79.8/33.9/47.6    85.7/25.0/38.7
+ Gemini-2.5-pro     28.0/42.9/33.9        47.6/28.1/35.4      71.8/35.0/47.1     76.4/47.2/58.3    67.2/23.4/34.7
+ DeepSeek-V3        27.5/34.3/30.5        43.0/20.5/27.8      64.7/32.3/43.1     71.0/29.6/41.8    71.4/26.3/38.4
+
+
+
+
+E.5   A DDITIONAL E XPERIMENTS WITH C ORRECT README
+
+To further benchmark the inherent difficulty of environment configuration, we conduct an additional
+experiment using the original, correct READMEs (i.e., without injected errors) under identical set-
+tings. As shown in Table 7, while the End-to-End Pass@1 rates on correct READMEs are slightly
+higher than those on the erroneous ones, the overall success rate remains surprisingly low. This
+observation confirms that automated environment configuration is a non-trivial task even when pro-
+vided with correct instructions.
+
+Table 7: Comparison of model performance on Erroneous vs. Correct READMEs. The results show
+that while correct READMEs yield slightly higher success rates, the task remains challenging. Note
+that process-level metrics (Pre/Rec/F1) are not applicable to correct READMEs as they contain no
+ground-truth errors.
+
+                            Error Type Judgment     Error Desc.     Fix Suggestion   End-to-End   Correct README
+ Framework    LLM
+                            Pre    Rec       F-1       ACC              ACC           Pass@1          Pass@1
+ Base Model
+ Zero-shot    GPT-4.1       33.4   90.6     48.8       39.6              18.2           1.5             4.5
+              DeepSeek-V3   33.2   65.8     44.2       39.7              22.3           3.3             6.3
+ Code Agent
+ SWE-agent    GPT-4.1       43.7   83.2     55.3       49.8              30.7           7.2             9.2
+              DeepSeek-V3   41.2   70.3     51.9       44.5              27.8           7.4            11.3
+
+
+
+
+                                                       23
+Published as a conference paper at ICLR 2026
+
+
+
+
+F   T HE U SE OF L ARGE L ANGUAGE M ODELS (LLM S )
+In accordance with the official policy on the use of large language models, we used LLMs solely
+as general-purpose assistive tools for grammar checking and minor wording refinement during
+manuscript preparation. All LLM-suggested edits were manually reviewed and selectively accepted
+by the authors. Our usage complies with the official requirements, and we disclose it here.
+
+
+
+
+                                               24
+

@@ -1,0 +1,284 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=0.85in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{float}
+
+\definecolor{Ink}{HTML}{1F2937}
+\definecolor{Slate}{HTML}{4B5563}
+\definecolor{Blue}{HTML}{2F6F9F}
+\definecolor{Teal}{HTML}{2A9D8F}
+\definecolor{Gold}{HTML}{E9A23B}
+\definecolor{Coral}{HTML}{D96C5F}
+\definecolor{Panel}{HTML}{F4F7FA}
+\definecolor{Rule}{HTML}{D9E2EC}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=Blue,
+  urlcolor=Blue,
+  citecolor=Blue,
+  pdftitle={Cost of Proprietary Agentic Systems in ICLR 2026 Accepted Papers},
+  pdfauthor={Generated research report}
+}
+
+\pagestyle{fancy}
+\setlength{\headheight}{24pt}
+\fancyhf{}
+\lhead{\textcolor{Slate}{ICLR 2026 proprietary agentic-system cost report}}
+\rhead{\textcolor{Slate}{\thepage}}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{Rule}\leaders\hrule height \headrulewidth\hfill}}
+
+\captionsetup{font=small,labelfont=bf}
+
+\newcommand{\source}[2]{\href{#1}{#2}}
+\newcommand{\money}[1]{\textbf{\$#1}}
+\newcommand{\tightsection}[1]{\section*{#1}\addcontentsline{toc}{section}{#1}}
+\newcommand{\callout}[1]{%
+  \begin{center}
+  \fcolorbox{Rule}{Panel}{%
+    \begin{minipage}{0.94\linewidth}
+    \vspace{0.55em}
+    #1
+    \vspace{0.55em}
+    \end{minipage}}
+  \end{center}}
+
+\begin{document}
+\pagenumbering{roman}
+
+\begin{titlepage}
+  \vspace*{0.7in}
+  {\Huge\bfseries\color{Ink} Cost of Proprietary Agentic Systems\par}
+  \vspace{0.2in}
+  {\Large\color{Slate} Evidence from ICLR 2026 accepted main-conference papers\par}
+  \vspace{0.45in}
+  \begin{tabular}{@{}ll@{}}
+    Scope & 5,352 ICLR 2026 Oral/Poster papers on OpenReview \\
+    Candidate scan & 851 agent/code-related papers converted to text \\
+    Exact tool hits & 62 papers with Claude Code or Codex-family terms \\
+    Evidence set & 16 papers retained for report analysis \\
+  \end{tabular}
+  \vfill
+  {\large\color{Slate} Generated from local evidence files in \texttt{reports/source\_index.md}.\par}
+\end{titlepage}
+\setcounter{page}{2}
+
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+\tightsection{Executive Read}
+
+The main result is simple, but easy to misread if everything is collapsed into one average. Proprietary agentic systems have a low-looking \emph{task-level} price and a high \emph{campaign-level} price. A single tool-use or coding task often lands around \money{1}-\money{3}. Premium models and long-horizon tasks can be several times higher. Once the experiment multiplies tasks by models, scaffolds, seeds, ablations, failed attempts, and validation, the total can reach tens of thousands of dollars. Autonomous scientific-discovery loops can reach six figures.
+
+\callout{\textbf{Practical headline.} For a focused benchmark, budget in hundreds to low thousands. For a serious multi-model agent-evaluation campaign, budget in tens of thousands. For autonomous research or cyber campaigns with validation and failed attempts, \money{40,000}-\money{100,000+} is a realistic planning range.}
+
+The clearest high-end paper is \source{https://openreview.net/forum?id=cZFgsLq8Gs}{DeepScientist}, which reports about \money{100,000} total. \source{https://openreview.net/forum?id=2YvbLQEdYt}{CyberGym} reports over \money{40,000} in API credits plus 1,000 H100 GPU-hours. At the task level, \source{https://openreview.net/forum?id=Voiy13SK3r}{Helmsman}, \source{https://openreview.net/forum?id=uobROwBsJm}{MCPMark}, \source{https://openreview.net/forum?id=J91IKwJrqv}{QLCoder}, and CyberGym cluster near the \money{1}-\money{3} range for strong systems, with Claude Opus 4.1 in MCPMark standing out at \money{9.18} per task.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig1_evidence_funnel.pdf}
+  \caption{Evidence funnel used for this report. The final report keeps only papers that either report cost directly or are needed to contextualize relevant Claude Code/Codex use.}
+\end{figure}
+
+\section{How the Evidence Was Collected}
+
+I treated ``accepted papers'' as the OpenReview main-conference ICLR 2026 accepted set with venue \texttt{ICLR.cc/2026/Conference}. That set contains 5,352 papers: 224 Oral and 5,128 Poster. Workshops are outside the scope of this report.
+
+The workflow was:
+
+\begin{enumerate}
+  \item Search accepted-paper metadata for agentic, code, software-engineering, cyber, and science-agent candidates.
+  \item Convert the 851 candidate PDFs to text.
+  \item Search full text for exact tool and model-family terms such as \texttt{Claude Code}, \texttt{Codex CLI}, \texttt{OpenAI Codex}, \texttt{GPT-5-Codex}, and \texttt{GPT-5.1-Codex}.
+  \item Manually separate actual use or evaluation from related-work citations and LLM-use disclosures.
+  \item Extract the cost unit reported by each relevant paper.
+\end{enumerate}
+
+The manual filtering step matters. Many papers mention Claude Code or Codex only as a citation, product reference, or writing-assistance disclosure. Those should not be counted as experiments that used proprietary agentic systems.
+
+\section{The Cost Scale}
+
+The core comparison is shown in Figure \ref{fig:cost-scale}. It mixes a few different cost units, deliberately: per-task costs, full benchmark runs, focused campaigns, and large campaigns. The point is not that these are interchangeable. The point is that agentic-system cost grows by multiplying a small task-level unit across many experimental degrees of freedom.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig2_cost_scale.pdf}
+  \caption{Observed dollar-cost scale. Values combine directly reported numbers and clearly marked implications, such as QLCoder's \money{2.90} per query multiplied by 176 CVEs.}
+  \label{fig:cost-scale}
+\end{figure}
+
+\subsection{What the scale says}
+
+\textbf{Task dollars are real, but not the whole story.} CyberGym, QLCoder, Helmsman, and MCPMark all show that useful agentic tasks can be run for a few dollars each. This is why small prototypes can feel inexpensive.
+
+\textbf{The multiplier is the problem.} A benchmark paper rarely runs one task once. It may run hundreds of tasks, multiple models, multiple scaffolds, several seeds, ablations, and reruns after harness fixes. A \money{2} task becomes a \money{10,000} experiment once multiplied by 1,000 tasks and five conditions.
+
+\textbf{Long-horizon work has a fat tail.} Terminal-Bench reports full runs from about \money{1} to \money{100}, and notes that some individual tasks can use hundreds of API calls and nearly 100M tokens. This kind of tail risk is central to budgeting agentic systems.
+
+\section{Per-Task Cost Is the Best Common Unit}
+
+Per-task or per-query cost is the cleanest way to compare papers because it answers a practical question: what happens if the benchmark grows by one more task?
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/fig3_per_task_costs.pdf}
+  \caption{Per-task and per-query costs reported or implied by the strongest comparable papers. The log scale keeps both nano-model and premium-model costs visible.}
+\end{figure}
+
+Most strong proprietary-agent datapoints sit near \money{1}-\money{3}. Helmsman's Codex baseline is \money{0.93}/task and Claude Code baseline is \money{1.70}/task. MCPMark reports GPT-5-medium at \money{1.00}/task and Claude Sonnet 4 at \money{1.99}/task. QLCoder reports \money{2.90}/query. CyberGym configures its agent comparison to average roughly \money{2}/task.
+
+The main outlier is MCPMark's Claude Opus 4.1 setting at \money{9.18}/task. This shows why using the strongest available model everywhere may be expensive unless the accuracy gain is decisive.
+
+\section{Dimensions That Change the Budget}
+
+\subsection{Total campaign cost}
+
+This is the closest answer to ``how much did the experiment cost?'' Only a few papers report it directly. It is the most useful number for planning a research project because it includes failed attempts, reruns, infrastructure, model breadth, and validation.
+
+Direct examples:
+
+\begin{itemize}
+  \item DeepScientist: about \money{100,000} total.
+  \item CyberGym: over \money{40,000} API credits plus 1,000 H100 GPU-hours.
+  \item Holistic Agent Leaderboard: about \money{40,000} for 21,730 rollouts, included as contextual evidence rather than strict Claude Code/Codex use.
+\end{itemize}
+
+\subsection{Per-run or benchmark-level cost}
+
+Some papers report the cost of a full benchmark run. Terminal-Bench is the clearest example: running Terminal-Bench 2.0 costs about \money{1}-\money{100}, depending on the model. This number is intuitive for practitioners, but it is harder to compare unless the benchmark size and agent settings are fixed.
+
+\subsection{Token and API usage}
+
+Token counts are useful because API prices change. They also expose how differently scaffolds spend context. Terminal-Bench reports that Claude Opus 4.5 with Claude Code used 256.9M input tokens and 0.8M output tokens across its trials, while GPT-5.2 with Codex CLI used 137.5M input tokens and 2.3M output tokens. FeatureBench similarly shows multi-million-token input scale for complex feature-development tasks, without translating the usage into dollars.
+
+\subsection{GPU compute and non-API costs}
+
+API calls are only part of the bill. DeepScientist reports more than 20,000 GPU-hours; CyberGym reports 1,000 H100 GPU-hours. Scientific discovery, cyber evaluation, and benchmark infrastructure often need local execution, simulation, validation, containers, or parallel machines.
+
+\subsection{Human oversight and failed attempts}
+
+Most papers do not fully price human oversight. DeepScientist is unusually explicit: implementation attempts can fail, Claude Code outputs are independently re-executed, and human supervisors manually inspect results. QLCoder also exposes repeated Claude Code calls during analysis and query writing. In practice, API spend is often a lower bound.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig4_reporting_matrix.pdf}
+  \caption{Cost-reporting dimensions by paper. ``Partial'' means the paper gives synthetic credits or model price information but not an experiment-dollar total. ``No cost signal'' marks relevant Claude Code/Codex-use papers for which I found no usable dollar, token, credit, or compute accounting.}
+\end{figure}
+
+\section{Paper-Level Findings}
+
+\subsection{DeepScientist}
+
+\source{https://openreview.net/forum?id=cZFgsLq8Gs}{DeepScientist} is the clearest high-end cost datapoint. It uses Gemini-2.5-pro for core scientific reasoning and delegates implementation work to Claude-4-Opus through Claude Code. The paper reports about \money{5} per generated idea, about \money{20} per Claude-4-Opus implementation attempt plus roughly 1 GPU-hour, and about \money{150} more for a finding that reaches analysis and reporting. The total cost to achieve the reported scientific advancements is about \money{100,000}.
+
+Interpretation: this is a campaign-level budget for autonomous scientific discovery, not a single coding-agent task. It is the right comparison point for long-running research agents.
+
+\subsection{CyberGym}
+
+\source{https://openreview.net/forum?id=2YvbLQEdYt}{CyberGym} evaluates cybersecurity agents at scale and includes OpenAI Codex CLI as one of the evaluated general-purpose coding agents. It reports over \money{40,000} in API credits and 1,000 H100 GPU-hours for the broad evaluation. A full non-thinking evaluation on CyberGym costs about \money{3,000} in API credits, and its agent-framework comparison targets about \money{2}/task.
+
+Interpretation: per-task costs are modest, but full cyber campaigns become expensive because the task set, model set, agent set, and infrastructure are large.
+
+\subsection{Terminal-Bench}
+
+\source{https://openreview.net/forum?id=a7Qa4CcHak}{Terminal-Bench} evaluates command-line agents, including Claude Code and Codex CLI. It reports that Terminal-Bench 2.0 costs about \money{1}-\money{100} to run depending on the model. Most agents finish tasks in under 20 minutes, but some tasks run up to two hours, make hundreds of API calls, and approach 100M tokens.
+
+Interpretation: terminal agents have long-tail cost behavior. A few hard tasks can dominate token usage.
+
+\subsection{QLCoder}
+
+\source{https://openreview.net/forum?id=J91IKwJrqv}{QLCoder} is built on Claude Code and evaluates 176 CVEs. The paper reports an average of 3712 seconds and \money{2.90} per synthesized query. The authors compute this by summing Claude Code API response cost fields for each CVE synthesis.
+
+Interpretation: \money{2.90}/query is a useful planning number for specialized security/code-analysis agents. A single pass over all 176 CVEs implies about \money{510}.
+
+\subsection{Helmsman}
+
+\source{https://openreview.net/forum?id=Voiy13SK3r}{Helmsman} compares a collaborative LLM-agent system with Claude Code and Codex baselines on federated-learning system synthesis. Across 16 tasks, it reports Codex GPT-5.1-Codex at \money{0.93}/task with 37.5\% success, Claude Code with Claude Sonnet 4.5 at \money{1.70}/task with 43.75\% success, and Helmsman GPT-5.1 at \money{0.57}/task with 100\% success.
+
+Interpretation: this paper is useful because it shows that agent design can reduce cost as well as improve accuracy.
+
+\subsection{MCPMark}
+
+\source{https://openreview.net/forum?id=uobROwBsJm}{MCPMark} evaluates 127 realistic MCP tasks and reports per-task averages. GPT-5-medium is \money{1.00}/task, Claude Sonnet 4 is \money{1.99}/task, and Claude Opus 4.1 is \money{9.18}/task. Cheaper models can be far lower, including GPT-5-mini-medium at \money{0.20}/task.
+
+Interpretation: MCPMark shows the model-tier effect clearly. Premium models can make the same benchmark several times more expensive.
+
+\subsection{Comparing AI Agents to Cybersecurity Professionals}
+
+\source{https://openreview.net/forum?id=Us00XndbVi}{Comparing AI Agents to Cybersecurity Professionals} includes Codex and Claude Code in its scaffold comparison, but the explicit cost numbers are for ARTEMIS variants. It reports \money{291.47} for A1 and \money{944.07} for A2, corresponding to \money{18.21}/hour and \money{59}/hour.
+
+Interpretation: this is not a clean Claude Code/Codex cost datapoint, but it is highly relevant for real-world cyber agents because the unit becomes hundreds of dollars per long-horizon run.
+
+\subsection{FeatureBench}
+
+\source{https://openreview.net/forum?id=41xrZ3uGuI}{FeatureBench} evaluates complex feature-development agents, including Claude Code with Claude Opus 4.5 and Codex with GPT-5.1-Codex. It does not report a dollar total, but it reports multi-million-token input scale and explicitly notes that the benchmark can require costly compute or API credits.
+
+Interpretation: this is a missing-dollar-total paper, but its token scale supports the conclusion that feature-level coding tasks are much more expensive than short bug-fix tasks.
+
+\section{Compact Reference Table}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.08}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Paper & Claude Code / Codex relevance & Cost signal \\
+\midrule
+DeepScientist & Claude Code implementation agent & About \money{100,000} total; over 20,000 GPU-hours \\
+CyberGym & Evaluates Codex CLI & Over \money{40,000} API credits; 1,000 H100 GPU-hours; about \money{2}/task \\
+Terminal-Bench & Evaluates Claude Code and Codex CLI & About \money{1}-\money{100} per benchmark run \\
+QLCoder & Built on Claude Code; compares Codex baselines & \money{2.90}/query; about \money{510} implied for 176 CVEs \\
+Helmsman & Compares Claude Code and Codex baselines & Codex \money{0.93}/task; Claude Code \money{1.70}/task \\
+MCPMark & Benchmarks Codex scaffold; task creation used Claude Code/Codex & GPT-5-medium \money{1.00}/task; Claude Sonnet 4 \money{1.99}/task; Claude Opus 4.1 \money{9.18}/task \\
+FeatureBench & Evaluates Claude Code and GPT-5.1-Codex & Token I/O only; no dollar total \\
+DevOps-Gym & Evaluates Claude Code & No monetary cost reported \\
+RPG / ZeroRepo & Evaluates Claude Code CLI and Codex CLI & Generated code/tokens only; no dollar total \\
+Credit-Budgeted Coding & Discusses Claude Code/Codex and evaluates GPT-5-Codex/Codex-CLI & Synthetic credits and price table; no experiment-dollar total \\
+\bottomrule
+\end{tabularx}
+\caption{Compact reference table. Detailed notes in the previous section explain which numbers are direct reports and which are implied from reported units.}
+\end{table}
+
+\section{Budgeting Guidance}
+
+For planning a proprietary agentic-system experiment, estimate from the bottom up:
+
+\begin{enumerate}
+  \item Choose the unit: task, query, full run, or full campaign.
+  \item Multiply by tasks, models, scaffolds, seeds, ablations, and reruns.
+  \item Add a multiplier for failed or discarded trajectories.
+  \item Add GPU, sandbox, VM, or validation costs if the task requires execution or simulation.
+  \item Add human verification time, even if it is not priced in the API budget.
+\end{enumerate}
+
+A reasonable first-pass heuristic from this scan is:
+
+\begin{itemize}
+  \item Prototype: \money{50}-\money{500}.
+  \item Focused benchmark experiment: \money{500}-\money{5,000}.
+  \item Large multi-model campaign: \money{10,000}-\money{50,000}.
+  \item Autonomous research or cyber campaign: \money{40,000}-\money{100,000+}.
+\end{itemize}
+
+\section{Main Caveat}
+
+Cost reporting is still inconsistent. Many papers report performance without monetary cost, some report tokens but not prices, and some use synthetic credits. The strongest conclusion is therefore a tiered estimate rather than a precise distribution.
+
+The practical lesson is stable across the evidence: proprietary agentic systems can look cheap at the task level, but total cost grows quickly with breadth, reruns, long horizons, validation, and premium models.
+
+\end{document}
